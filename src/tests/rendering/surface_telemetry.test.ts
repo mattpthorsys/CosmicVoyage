@@ -1,15 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createSurfaceCommandWindow,
-  createSurfaceScreenLayout,
-  type SurfaceVehicleOverlayModel,
-} from '../../core/surface_ui';
+import { createSurfaceScreenLayout, type SurfaceVehicleOverlayModel } from '../../core/surface_ui';
 import { DrawingContext } from '../../rendering/drawing_context';
 import { ScreenBuffer } from '../../rendering/screen_buffer';
 import { SurfaceTelemetryRenderer } from '../../rendering/scenes/surface_telemetry_renderer';
-import { TEXT_PALETTE } from '../../rendering/text_palette';
 
-/** Uses the production terminal buffer to record exact text bounds and action highlighting. */
+/** Uses the production terminal buffer to record exact telemetry text bounds. */
 function display(cols: number, rows: number) {
   const canvas = { width: cols * 8, height: rows * 8 } as HTMLCanvasElement;
   const context = {
@@ -26,7 +21,7 @@ function display(cols: number, rows: number) {
   return { renderer, text: vi.spyOn(buffer, 'drawString') };
 }
 
-/** Supplies enough commands to reproduce a selected action scrolling beyond the original visible row. */
+/** Supplies surface readings, including a casualty, without any canvas menu state. */
 function readings(): SurfaceVehicleOverlayModel {
   return {
     dateTime: '01 Jan 2200 AD 00:00',
@@ -39,17 +34,6 @@ function readings(): SurfaceVehicleOverlayModel {
     maxFuel: 100,
     cargo: 5,
     cargoCapacity: 20,
-    selectedIndex: 7,
-    items: [
-      { id: 'map', label: 'Map', key: 'G', status: 'local' },
-      { id: 'move', label: 'Move', status: 'ready' },
-      { id: 'cargo', label: 'Cargo', key: 'I', status: '5.0/20 m^3' },
-      { id: 'operations', label: 'Operations', key: 'O', status: 'ship link' },
-      { id: 'mine', label: 'Mine', key: 'M', status: 'ready' },
-      { id: 'scan', label: 'Scan', key: 'V', status: 'local sweep' },
-      { id: 'missions', label: 'Missions', key: 'J', status: '3 active' },
-      { id: 'science', label: 'Science log', key: 'X', status: '12 records' },
-    ],
     crew: [
       { name: 'Alex Chen', hitPoints: 100, maxHitPoints: 100 },
       { name: 'Maya Singh', hitPoints: 0, maxHitPoints: 100 },
@@ -65,7 +49,7 @@ describe('responsive surface telemetry', () => {
     [40, 45],
     [80, 45],
     [120, 64],
-  ])('keeps text and the last selected action on screen at %sx%s', (cols, rows) => {
+  ])('keeps telemetry on screen without a duplicate command menu at %sx%s', (cols, rows) => {
     const model = readings();
     const layout = createSurfaceScreenLayout(cols, rows, model.crew);
     const { renderer, text } = display(cols, rows);
@@ -78,28 +62,20 @@ describe('responsive surface telemetry', () => {
       const terrain = layout.viewport;
       expect(y < terrain.y || y >= terrain.y + terrain.height || x >= terrain.x + terrain.width).toBe(true);
     }
-    const actions = text.mock.calls.filter(([, , y]) => y === layout.commandsY);
-    expect(actions.map(([value]) => value).join('')).toContain('SCIENCE LOG');
-    expect(actions.some(([, , , , background]) => background === TEXT_PALETTE.cyanActive)).toBe(true);
     const rendered = text.mock.calls.map(([value]) => value).join(' ');
     expect(rendered).toContain('DEAD');
     expect(rendered).toContain('25%');
     expect(rendered).toContain('5.0/20 m^3');
     expect(rendered).toContain('SECTOR');
-    expect(layout.controlsY).toBeLessThan(rows);
+    expect(rendered).not.toMatch(/SCIENCE LOG|SCAN|MISSIONS|Enter act|select/);
+    expect(layout.notificationsY + 1).toBeLessThan(rows);
   });
 
-  it('keeps every command visible when selected, including commands after the first window', () => {
-    const { items } = readings();
-    for (const width of [19, 35, 75, 91]) {
-      for (let selected = 0; selected < items.length; selected++) {
-        const window = createSurfaceCommandWindow(items, selected, width);
-        expect(window.start).toBeLessThanOrEqual(selected);
-        expect(window.end).toBeGreaterThan(selected);
-        const content = window.labels.slice(window.start, window.end).join('  ');
-        expect(content.length).toBeLessThanOrEqual(width - 4);
-      }
-    }
+  it('gives freed command rows to terrain without changing scanner and telemetry geometry', () => {
+    const layout = createSurfaceScreenLayout(80, 45, readings().crew);
+    expect(layout.viewport.height).toBe(32);
+    expect(layout.resourcesY).toBe(layout.viewport.y + layout.viewport.height + 1);
+    expect(layout.notificationsY + 2).toBe(45);
   });
 
   it('preserves a casualty warning in a small footer with an unusually large crew', () => {
@@ -113,7 +89,7 @@ describe('responsive surface telemetry', () => {
     const { renderer, text } = display(40, 45);
     renderer.draw(model, layout);
     expect(text.mock.calls.map(([value]) => value).join(' ')).toContain('DEAD');
-    expect(layout.controlsY).toBeLessThan(45);
+    expect(layout.notificationsY + 1).toBeLessThan(45);
     expect(layout.viewport.height).toBeGreaterThan(0);
   });
 });

@@ -91,10 +91,10 @@ describe('surface scan cursor', () => {
     game.player.terrainVehicle.shipSurfaceX = 10;
     game.player.terrainVehicle.shipSurfaceY = 10;
 
-    expect(game.getSurfaceVehicleMenuItems().map((item: { id: string }) => item.id)[0]).toBe('embark');
+    expect(game.createSurfaceCommandBar().leftButtons[0].id).toBe('embark');
 
     game.player.position.surfaceX = 11;
 
-    expect(game.getSurfaceVehicleMenuItems().map((item: { id: string }) => item.id)).not.toContain('embark');
+    expect(game.createSurfaceCommandBar().leftButtons).toEqual([]);
   });
 });

@@ -18,14 +18,6 @@ export interface SurfaceVehicleOverlayModel {
   maxFuel: number;
   cargo: number;
   cargoCapacity: number;
-  selectedIndex: number;
-  items: Array<{
-    id?: string;
-    label: string;
-    status: string;
-    key?: string;
-    tone?: 'normal' | 'green' | 'red' | 'muted';
-  }>;
   mapExpanded?: boolean;
   surfaceCellScale?: number;
   scanCursor?: { dx: number; dy: number };
@@ -56,9 +48,6 @@ export interface SurfaceScreenLayout {
   crewY: number | null;
   crewRows: number;
   notificationsY: number;
-  commandsY: number;
-  detailY: number;
-  controlsY: number;
 }
 
 /** Wraps compact crew identities and exact health values without clipping damaged members out of view. */
@@ -98,7 +87,9 @@ export function createSurfaceScreenLayout(
   const resourceRows = width >= 68 ? 1 : width >= 32 ? 2 : 3;
   const settlementRows = width < 32 ? 2 : 1;
   const crewRows = sidebarWidth ? 0 : Math.max(2, Math.min(6, createSurfaceCrewLines(crew, width).length));
-  const footerRows = resourceRows + settlementRows + (sidebarWidth ? 0 : 2 + crewRows) + 6;
+  // The DOM command strip is already excluded from canvas dimensions by the
+  // facade. Reserve only telemetry and the two notice rows here, not a second menu.
+  const footerRows = resourceRows + settlementRows + (sidebarWidth ? 0 : 2 + crewRows) + 2;
   const headerRows = width < 32 ? 5 : 4;
   const viewport = {
     x,
@@ -126,44 +117,5 @@ export function createSurfaceScreenLayout(
     crewY,
     crewRows,
     notificationsY,
-    commandsY: notificationsY + 2,
-    detailY: notificationsY + 3,
-    controlsY: notificationsY + 5,
   };
-}
-
-/** Names only existing direct action bindings; Enter still activates the selected command. */
-export function getSurfaceActionKey(id: string): string | undefined {
-  const keys: Record<string, string> = {
-    map: CONFIG.KEY_BINDINGS.GALAXY_MAP,
-    cargo: CONFIG.KEY_BINDINGS.ROVER_CARGO,
-    operations: CONFIG.KEY_BINDINGS.SHIP_MENU,
-    mine: CONFIG.KEY_BINDINGS.MINE,
-    scan: CONFIG.KEY_BINDINGS.SCAN,
-    life: CONFIG.KEY_BINDINGS.BIOLOGY_SITE,
-    missions: CONFIG.KEY_BINDINGS.MISSION_JOURNAL,
-    science: CONFIG.KEY_BINDINGS.SCIENCE_LOG,
-  };
-  return keys[id]?.toUpperCase();
-}
-
-/** Selects a horizontal command window that always contains the current action. */
-export function createSurfaceCommandWindow(
-  items: readonly SurfaceVehicleOverlayModel['items'][number][],
-  selectedIndex: number,
-  width: number
-): { start: number; end: number; labels: string[] } {
-  const labels = items.map((item) => `${item.key ? `[${item.key}] ` : ''}${item.label.toUpperCase()}`);
-  if (!items.length) return { start: 0, end: 0, labels };
-  let start = Math.max(0, Math.min(items.length - 1, selectedIndex));
-  let end = start + 1;
-  let used = labels[start].length;
-  const available = Math.max(1, width - 4);
-  while (start > 0 && used + labels[start - 1].length + 2 <= available) {
-    used += labels[--start].length + 2;
-  }
-  while (end < items.length && used + labels[end].length + 2 <= available) {
-    used += labels[end++].length + 2;
-  }
-  return { start, end, labels };
 }

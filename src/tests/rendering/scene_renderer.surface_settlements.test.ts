@@ -123,8 +123,6 @@ function vehicleOverlay(): SurfaceVehicleOverlayModel {
     maxFuel: 100,
     cargo: 0,
     cargoCapacity: 20,
-    selectedIndex: 0,
-    items: [],
     crew: [],
     surfaceCellScale: 3,
     ship: { x: 2, y: 0 },

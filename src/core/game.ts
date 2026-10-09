@@ -85,7 +85,7 @@ import {
 } from './quantity_selector';
 import { createHelpReferenceLines } from './help_reference';
 import { getPlanetMapSize, OrbitScreenModel } from './orbit_ui';
-import { createSurfaceScreenLayout, getSurfaceActionKey } from './surface_ui';
+import { createSurfaceScreenLayout } from './surface_ui';
 import { OrbitModeController } from './modes/orbit_mode_controller';
 import {
   formatMissionDetail,
@@ -304,13 +304,10 @@ type RoverActionId =
   | 'map'
   | 'move'
   | 'cargo'
-  | 'pickup'
   | 'mine'
   | 'scan'
   | 'life'
   | 'repair'
-  | 'stun'
-  | 'shoot'
   | 'embark'
   | 'icon';
 type QuantityOperation =
@@ -361,12 +358,6 @@ interface HyperspaceNavigationContact {
   starType: string;
   hasStarbase: boolean;
   objectKind: 'stellar' | 'brown-dwarf' | null;
-}
-
-interface SurfaceVehicleMenuItem {
-  id: RoverActionId;
-  label: string;
-  status: string;
 }
 
 /** Clones a JSON-compatible save value without retaining mutable runtime references. */
@@ -2640,9 +2631,9 @@ export class Game {
       !this.tutorialHintsShown.has('planet')
     ) {
       this.tutorialHintsShown.add('planet');
-      this.terminalOverlay.addMessage(
-        `<h>Surface operations:</h> scan before mining, then use Space for the next available action.`
-      );
+      // Surface telemetry owns the space below the map. Floating terminal text
+      // would overprint its reserved log and crew rows, especially on small screens.
+      this.addSurfaceNotification('Surface operations online.');
     } else if (
       newState === 'orbit' &&
       this.stateManager.currentPlanet &&
@@ -3890,9 +3881,13 @@ export class Game {
         this.surfaceMode.roverMenuSelection = this.getDefaultSurfaceVehicleMenuSelection();
         this.statusMessage = 'Terrain vehicle stopped.';
       } else {
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems()[this.surfaceMode.roverMenuSelection]
+        const commands = this.getSelectableSurfaceCommandButtons();
+        this.surfaceMode.roverMenuSelection = clampIndex(
+          this.surfaceMode.roverMenuSelection,
+          commands.length
         );
+        const selected = commands[this.surfaceMode.roverMenuSelection];
+        if (selected) this.executeCommandBarAction(selected.action);
       }
       this.forceFullRender = true;
       return true;
@@ -3900,7 +3895,9 @@ export class Game {
 
     if (rover.moving) return false;
 
-    const items = this.getSurfaceVehicleMenuItems();
+    const items = this.getSelectableSurfaceCommandButtons();
+    this.surfaceMode.roverMenuSelection = clampIndex(this.surfaceMode.roverMenuSelection, items.length);
+    if (!items.length) return false;
     if (this.inputManager.wasActionJustPressed('MOVE_UP')) {
       this.surfaceMode.roverMenuSelection =
         (this.surfaceMode.roverMenuSelection - 1 + items.length) % items.length;
@@ -3913,15 +3910,13 @@ export class Game {
       return true;
     }
     if (this.inputManager.wasActionJustPressed('MOVE_LEFT')) {
-      this.surfaceMode.roverMenuSelection = Math.max(0, this.surfaceMode.roverMenuSelection - 1);
+      this.surfaceMode.roverMenuSelection =
+        (this.surfaceMode.roverMenuSelection - 1 + items.length) % items.length;
       this.forceFullRender = true;
       return true;
     }
     if (this.inputManager.wasActionJustPressed('MOVE_RIGHT')) {
-      this.surfaceMode.roverMenuSelection = Math.min(
-        items.length - 1,
-        this.surfaceMode.roverMenuSelection + 1
-      );
+      this.surfaceMode.roverMenuSelection = (this.surfaceMode.roverMenuSelection + 1) % items.length;
       this.forceFullRender = true;
       return true;
     }
@@ -4269,37 +4264,28 @@ export class Game {
         this.startTravelObserveCursor('system');
         return;
       case 'ROVER_MAP':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'map')
-        );
+        this.activateSurfaceVehicleAction('map');
         return;
       case 'ROVER_CARGO':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'cargo')
-        );
+        this.activateSurfaceVehicleAction('cargo');
         return;
       case 'ROVER_MOVE':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'move')
-        );
+        this.activateSurfaceVehicleAction('move');
         return;
       case 'ROVER_LIFE':
         this.enterBiologySite();
         return;
       case 'ROVER_SCAN':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'scan')
-        );
+        this.activateSurfaceVehicleAction('scan');
         return;
       case 'ROVER_MINE':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'mine')
-        );
+        this.activateSurfaceVehicleAction('mine');
         return;
       case 'ROVER_ICON':
-        this.activateSurfaceVehicleAction(
-          this.getSurfaceVehicleMenuItems().find((item) => item.id === 'icon')
-        );
+        this.activateSurfaceVehicleAction('icon');
+        return;
+      case 'ROVER_REPAIR':
+        this.activateSurfaceVehicleAction('repair');
         return;
       case 'ROVER_EMBARK':
         this.dockTerrainVehicle();
@@ -6940,54 +6926,31 @@ export class Game {
     return this.formatSurfaceDirection(dx, dy);
   }
 
-  /** Returns surface vehicle menu items. */
-  private getSurfaceVehicleMenuItems(): SurfaceVehicleMenuItem[] {
-    const cargoTotal = this.cargoSystem.getTotalUnits(this.player.terrainVehicle.cargoHold);
-    const cargoLoad = this.formatCargoLoad(cargoTotal, this.player.terrainVehicle.cargoHold.capacity);
-    const fuel = Math.max(0, this.player.terrainVehicle.fuel);
-    const items: SurfaceVehicleMenuItem[] = [
-      { id: 'map', label: 'Map', status: this.surfaceMode.mapExpanded ? 'expanded' : 'local' },
-      { id: 'move', label: 'Move', status: fuel > 0 ? 'ready' : 'no fuel' },
-      { id: 'cargo', label: 'Cargo', status: `${cargoLoad} m^3` },
-      { id: 'operations', label: 'Operations', status: 'ship link' },
-      { id: 'pickup', label: 'Pick up', status: 'no local items' },
-      { id: 'mine', label: 'Mine', status: `${cargoLoad} m^3` },
-      { id: 'scan', label: 'Scan', status: 'local sweep' },
-      { id: 'life', label: 'Life', status: this.getBiosphere() ? 'habitats detected' : 'no signatures' },
-      { id: 'stun', label: 'Stun', status: 'safe' },
-      { id: 'shoot', label: 'Shoot', status: 'safe' },
-      { id: 'icon', label: 'Icon', status: 'legend' },
-      { id: 'missions', label: 'Missions', status: `${this.missionProgress.getActiveCount()} active` },
-      {
-        id: 'science',
-        label: 'Science log',
-        status: `${Object.keys(this.xenobiology.snapshot.evidence).length} records`,
-      },
-    ];
-    if (this.isAtParkedShip()) {
-      items.splice(0, 0, { id: 'embark', label: 'Embark', status: 'board ship' });
-      if ((this.player.terrainVehicle.integrity ?? 100) < 100)
-        items.push({
-          id: 'repair',
-          label: 'Repair',
-          status: `${Math.ceil((100 - (this.player.terrainVehicle.integrity ?? 100)) * ROVER_REPAIR_COST_PER_POINT)} Cr`,
-        });
-    }
-    return items;
+  /** Uses the blue command bar's enabled buttons, in visible order, for rover keyboard navigation. */
+  private getSelectableSurfaceCommandButtons(): CommandBarButton[] {
+    const model = this.createSurfaceCommandBar(false);
+    return [...(model.leftButtons ?? []), ...model.buttons, ...(model.rightButtons ?? [])].filter(
+      (button) => button.enabled !== false
+    );
+  }
+
+  /** Reconciles a surface selection after situational commands appear or disappear. */
+  private getSelectedSurfaceCommandId(): string | undefined {
+    const commands = this.getSelectableSurfaceCommandButtons();
+    this.surfaceMode.roverMenuSelection = clampIndex(this.surfaceMode.roverMenuSelection, commands.length);
+    return commands[this.surfaceMode.roverMenuSelection]?.id;
   }
 
   /** Returns default surface vehicle menu selection. */
   private getDefaultSurfaceVehicleMenuSelection(): number {
-    const items = this.getSurfaceVehicleMenuItems();
+    const items = this.getSelectableSurfaceCommandButtons();
     const situationalIndex = items.findIndex((item) => item.id === 'embark');
     return situationalIndex >= 0 ? situationalIndex : 0;
   }
 
   /** Creates surface vehicle overlay model. */
   private createSurfaceVehicleOverlayModel() {
-    const items = this.getSurfaceVehicleMenuItems();
     const cargo = this.cargoSystem.getTotalUnits(this.player.terrainVehicle.cargoHold);
-    this.surfaceMode.roverMenuSelection = clampIndex(this.surfaceMode.roverMenuSelection, items.length);
     return {
       dateTime: this.getGameDateTimeLabel(),
       notifications:
@@ -7002,14 +6965,6 @@ export class Game {
       maxFuel: this.player.terrainVehicle.maxFuel,
       cargo,
       cargoCapacity: this.player.terrainVehicle.cargoHold.capacity,
-      selectedIndex: this.surfaceMode.roverMenuSelection,
-      items: items.map((item) => ({
-        id: item.id,
-        label: item.label,
-        status: item.status,
-        key: getSurfaceActionKey(item.id),
-        tone: item.id === 'embark' ? ('green' as const) : ('normal' as const),
-      })),
       mapExpanded: this.surfaceMode.mapExpanded,
       surfaceCellScale: this.surfaceMode.mapExpanded ? 1 : CONFIG.PLANET_SURFACE_CELL_VIEW_SCALE,
       scanCursor: this.surfaceMode.scanCursor ?? undefined,
@@ -7522,10 +7477,9 @@ export class Game {
     ];
   }
 
-  /** Activates surface vehicle action. */
-  private activateSurfaceVehicleAction(item: SurfaceVehicleMenuItem | undefined): void {
-    if (!item) return;
-    switch (item.id) {
+  /** Executes a rover command independently of presentation labels and telemetry. */
+  private activateSurfaceVehicleAction(id: RoverActionId): void {
+    switch (id) {
       case 'map':
         this.surfaceMode.mapExpanded = true;
         this.player.terrainVehicle.moving = false;
@@ -7575,15 +7529,6 @@ export class Game {
         this.statusMessage = 'Surface icon legend opened.';
         this.forceFullRender = true;
         break;
-      case 'pickup':
-        this.statusMessage = 'No recoverable surface items detected.';
-        break;
-      case 'stun':
-        this.statusMessage = 'Choose Life at a biological habitat to acquire a local target.';
-        break;
-      case 'shoot':
-        this.statusMessage = 'Choose Life at a biological habitat to acquire a local target.';
-        break;
     }
   }
 
@@ -7601,7 +7546,9 @@ export class Game {
     this.player.terrainVehicle.moving = false;
     this.player.terrainVehicle.onFoot = false;
     this.player.terrainVehicle.fuel = this.player.terrainVehicle.maxFuel;
-    this.surfaceMode.roverMenuSelection = 1;
+    this.surfaceMode.roverMenuSelection = this.getSelectableSurfaceCommandButtons().findIndex(
+      (button) => button.id === 'map'
+    );
     this.surfaceMode.mapExpanded = false;
     this.surfaceLegendOpen = false;
     this.surfaceMode.notifications = this.describePlanetSurfaceForDisembark(this.stateManager.currentPlanet);
@@ -10376,8 +10323,8 @@ export class Game {
     };
   }
 
-  /** Creates surface command bar. */
-  private createSurfaceCommandBar(): CommandBarModel {
+  /** Creates the single surface action list; omits selection while deriving keyboard navigation. */
+  private createSurfaceCommandBar(includeSelection = true): CommandBarModel {
     const rover = this.player.terrainVehicle;
     if (this.activeEncounter) {
       if (this.jettisonConfirmation)
@@ -10446,9 +10393,14 @@ export class Game {
       context: 'terrain',
       targetName: this.stateManager.currentPlanet?.name,
       primaryButtonId: this.isAtParkedShip() ? 'embark' : undefined,
-      selectedButtonId: rover.moving
-        ? undefined
-        : this.getSurfaceVehicleMenuItems()[this.surfaceMode.roverMenuSelection]?.id,
+      selectedButtonId:
+        includeSelection &&
+        !rover.moving &&
+        !rover.onFoot &&
+        !this.surfaceMode.mapExpanded &&
+        !this.surfaceMode.scanCursor
+          ? this.getSelectedSurfaceCommandId()
+          : undefined,
       leftButtons: this.isAtParkedShip()
         ? [
             commandButton('embark', 'Embark', 'ROVER_EMBARK', {
@@ -10492,6 +10444,13 @@ export class Game {
           detail: 'Review habitat coordinates and specimen requirements.',
         }),
         commandButton('science', 'Science log', 'SCIENCE_LOG', { key: 'X' }),
+        ...(this.isAtParkedShip() && (rover.integrity ?? 100) < 100
+          ? [
+              commandButton('repair', 'Repair rover', 'ROVER_REPAIR', {
+                detail: `Restore terrain vehicle integrity for ${Math.ceil((100 - (rover.integrity ?? 100)) * ROVER_REPAIR_COST_PER_POINT)} Cr.`,
+              }),
+            ]
+          : []),
       ],
       rightButtons: [
         commandButton('red-reserved', 'Alert', 'RED_RESERVED', {

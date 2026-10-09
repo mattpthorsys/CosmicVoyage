@@ -138,10 +138,13 @@ from the previous dimensions. See [planetary city foundations](../planetary-citi
 for ownership, art budgets and verification status.
 
 `core/surface_ui.ts` owns the surface overlay contract and shared responsive
-terrain/footer geometry. Reserve telemetry and command rows before calculating
-terrain height; the scan cursor uses those same limits. `SurfaceTelemetryRenderer`
-draws thin readings, wrapped notices and a command window that follows the
-selected action. Small displays move crew health beneath the terrain. The Icon
+terrain/footer geometry. Reserve telemetry rows before calculating terrain
+height; the scan cursor uses those same limits. `SurfaceTelemetryRenderer`
+draws only passive thin readings and wrapped notices. Surface actions live in
+the blue DOM command bar, whose enabled buttons also determine keyboard selection
+and Enter activation in display order. Do not maintain a second rover menu or
+reserve canvas rows for the DOM controls: the facade already budgets their height.
+Small displays move crew health beneath the terrain. The Icon
 command retains the detailed legend without painting labels over travel.
 The optional settlement sector label also has reserved rows, so entering or
 leaving a mapped footprint never shifts the viewport or scanner bounds.

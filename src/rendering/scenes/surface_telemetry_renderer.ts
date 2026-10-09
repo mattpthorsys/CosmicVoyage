@@ -1,6 +1,5 @@
 import { CONFIG } from '../../config';
 import {
-  createSurfaceCommandWindow,
   createSurfaceCrewLines,
   type SurfaceScreenLayout,
   type SurfaceVehicleOverlayModel,
@@ -8,10 +7,9 @@ import {
 import { wrapDashboardLines, type TextDashboardLine } from '../../core/text_ui';
 import type { DrawingContext } from '../drawing_context';
 import type { ScreenBuffer } from '../screen_buffer';
-import { drawShortcutText } from '../shortcut_text';
 import { TEXT_PALETTE, textToneColour } from '../text_palette';
 
-/** Draws prepared surface readings in reserved rows, keeping controls and crew clear of the terrain. */
+/** Draws passive surface readings in reserved rows; actions belong to the blue DOM command bar. */
 export class SurfaceTelemetryRenderer {
   /** Shares the normal terminal buffer and panel drawing context. */
   constructor(
@@ -19,7 +17,7 @@ export class SurfaceTelemetryRenderer {
     private readonly drawing: DrawingContext
   ) {}
 
-  /** Renders resources, wrapped notices and the visible selected action at either layout width. */
+  /** Renders resources, crew and wrapped notices at either layout width. */
   draw(model: SurfaceVehicleOverlayModel, layout: SurfaceScreenLayout): void {
     const { viewport } = layout;
     const fuelPercent = model.maxFuel > 0 ? Math.round((Math.max(0, model.fuel) / model.maxFuel) * 100) : 0;
@@ -107,61 +105,6 @@ export class SurfaceTelemetryRenderer {
       viewport.width,
       2
     );
-    if (model.deployed && !model.onFoot && !model.mapExpanded) {
-      this.drawCommands(model, layout);
-      const selected = model.items[model.selectedIndex];
-      if (selected)
-        this.dashboard(
-          [
-            {
-              segments: [
-                { text: `${selected.label}: `, tone: 'cyan' },
-                { text: selected.status, tone: 'muted' },
-              ],
-            },
-          ],
-          viewport.x,
-          layout.detailY,
-          viewport.width,
-          2
-        );
-    } else {
-      const detail = model.mapExpanded
-        ? 'Regional map'
-        : model.onFoot
-          ? 'Return to the parked ship to embark.'
-          : model.available
-            ? 'Terrain vehicle aboard.'
-            : 'Terrain vehicle lost; replacement required.';
-      this.dashboard(
-        [{ segments: [{ text: detail, tone: 'cyan' }] }],
-        viewport.x,
-        layout.detailY,
-        viewport.width,
-        2
-      );
-    }
-    const controls = model.mapExpanded
-      ? 'Enter/Esc return'
-      : model.onFoot || !model.deployed
-        ? viewport.width < 32
-          ? 'Arrows travel O ops'
-          : 'Arrows travel  O operations'
-        : model.moving
-          ? viewport.width < 32
-            ? 'Arrows Enter stop'
-            : 'Arrows drive  Enter stop'
-          : viewport.width < 32
-            ? '<> select Enter'
-            : 'Arrows select  Enter act';
-    drawShortcutText(
-      this.buffer,
-      controls,
-      viewport.x,
-      layout.controlsY,
-      TEXT_PALETTE.cyan,
-      CONFIG.DEFAULT_BG_COLOUR
-    );
   }
 
   /** Draws crew and supporting readings beside the terrain when a sidebar fits. */
@@ -192,33 +135,6 @@ export class SurfaceTelemetryRenderer {
       rect.width,
       rect.height - 2
     );
-  }
-
-  /** Moves the horizontal action window with selection, showing arrows for additional commands. */
-  private drawCommands(model: SurfaceVehicleOverlayModel, layout: SurfaceScreenLayout): void {
-    const { viewport } = layout;
-    const window = createSurfaceCommandWindow(model.items, model.selectedIndex, viewport.width);
-    if (window.start > 0) this.line('<', viewport.x, layout.commandsY, 1, TEXT_PALETTE.textMuted);
-    if (window.end < model.items.length)
-      this.line('>', viewport.x + viewport.width - 1, layout.commandsY, 1, TEXT_PALETTE.textMuted);
-    let x = viewport.x + 2;
-    for (let i = window.start; i < window.end; i++) {
-      const selected = i === model.selectedIndex && !model.moving;
-      const label = window.labels[i];
-      const green = model.items[i].tone === 'green';
-      const foreground = selected
-        ? TEXT_PALETTE.inverseText
-        : green
-          ? TEXT_PALETTE.greenSoft
-          : TEXT_PALETTE.text;
-      const background = selected
-        ? green
-          ? TEXT_PALETTE.greenAction
-          : TEXT_PALETTE.cyanActive
-        : CONFIG.DEFAULT_BG_COLOUR;
-      drawShortcutText(this.buffer, label, x, layout.commandsY, foreground, background);
-      x += label.length + 2;
-    }
   }
 
   /** Formats return range independently of the current action's help text. */

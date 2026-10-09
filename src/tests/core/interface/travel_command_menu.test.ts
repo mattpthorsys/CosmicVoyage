@@ -4,6 +4,7 @@ import { Game } from '../../../core/game';
 import { Player } from '../../../core/player';
 import { Planet } from '../../../entities/planet';
 import { CONFIG } from '../../../config';
+import type { CommandBarButton, CommandBarModel } from '../../../core/command_bar';
 
 /** Creates travel harness. */
 function createTravelHarness(state: 'hyperspace' | 'system', pressed: string): any {
@@ -37,6 +38,26 @@ function createTravelHarness(state: 'hyperspace' | 'system', pressed: string): a
     statusMessage: '',
     forceFullRender: false,
   });
+}
+
+/** Builds a stopped rover using the real surface menu and input paths, with no generated biosphere required. */
+function createSurfaceHarness(): ReturnType<typeof createTravelHarness> {
+  const game = Object.assign(createTravelHarness('system', 'NONE'), {
+    stateManager: { state: 'planet', currentPlanet: { name: 'Dust' } },
+    cargoSystem: { getTotalUnits: () => 0 },
+    isAtParkedShip: () => false,
+    roverMenuSelection: 0,
+  });
+  game.player.terrainVehicle.deployed = true;
+  game.player.terrainVehicle.moving = false;
+  return game;
+}
+
+/** Reads enabled actions in the order the DOM command strip presents them. */
+function enabledSurfaceButtons(model: CommandBarModel): CommandBarButton[] {
+  return [...(model.leftButtons ?? []), ...model.buttons, ...(model.rightButtons ?? [])].filter(
+    (button) => button.enabled !== false
+  );
 }
 
 /** Creates planet target. */
@@ -74,7 +95,7 @@ describe('travel command menu', () => {
       expect(game.openShipMenu).toHaveBeenCalledOnce();
     }
   );
-  it('includes Operations in the rover menu and command strip away from the parked ship', () => {
+  it('includes Operations in the command strip away from the parked ship', () => {
     const game = Object.assign(createTravelHarness('system', 'SHIP_MENU'), {
       stateManager: { state: 'planet', currentPlanet: { name: 'Dust' } },
       cargoSystem: { getTotalUnits: () => 0 },
@@ -82,11 +103,6 @@ describe('travel command menu', () => {
       openShipMenu: vi.fn(),
     });
     game.player.terrainVehicle.deployed = true;
-    expect(game.getSurfaceVehicleMenuItems()).toContainEqual({
-      id: 'operations',
-      label: 'Operations',
-      status: 'ship link',
-    });
     expect(game.createSurfaceCommandBar().buttons).toContainEqual(
       expect.objectContaining({
         id: 'operations',
@@ -195,6 +211,100 @@ describe('travel command menu', () => {
     game.player.terrainVehicle.moving = false;
     const selecting = game.createSurfaceCommandBar();
     expect(selecting.selectedButtonId).toBe('map');
+  });
+
+  it.each(['MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_UP', 'MOVE_DOWN'])(
+    'selects and activates every visible surface command, wrapping with %s',
+    (direction) => {
+      const game = createSurfaceHarness();
+      const commands = enabledSurfaceButtons(game.createSurfaceCommandBar());
+      expect(commands.map((button) => button.id)).toEqual([
+        'map',
+        'move',
+        'cargo',
+        'operations',
+        'mine',
+        'scan',
+        'icon',
+        'communications',
+        'life',
+        'missions',
+        'science',
+      ]);
+      game.executeCommandBarAction = vi.fn();
+      const step = direction === 'MOVE_LEFT' || direction === 'MOVE_UP' ? -1 : 1;
+      for (let index = 0; index < commands.length; index++) {
+        const expected = commands[(index * step + commands.length) % commands.length];
+        expect(game.createSurfaceCommandBar().selectedButtonId).toBe(expected.id);
+        game.inputManager.wasActionJustPressed = (action: string) => action === 'ENTER_SYSTEM';
+        expect(game._handleSurfaceVehicleInput()).toBe(true);
+        expect(game.executeCommandBarAction).toHaveBeenLastCalledWith(expected.action);
+        game.inputManager.wasActionJustPressed = (action: string) => action === direction;
+        expect(game._handleSurfaceVehicleInput()).toBe(true);
+      }
+      expect(game.createSurfaceCommandBar().selectedButtonId).toBe(commands[0].id);
+    }
+  );
+
+  it('starts the surface scanner when Scan is selected with Right and activated with Enter', () => {
+    const game = createSurfaceHarness();
+    game.addSurfaceNotification = vi.fn();
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'MOVE_RIGHT';
+    for (let index = 0; index < 5; index++) game._handleSurfaceVehicleInput();
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('scan');
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'ENTER_SYSTEM';
+    game._handleSurfaceVehicleInput();
+    expect(game.surfaceScanCursor).toEqual({ dx: 0, dy: 0 });
+    expect(game.player.terrainVehicle.moving).toBe(false);
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBeUndefined();
+  });
+
+  it('keeps the initial surface notice in telemetry instead of floating over its log', () => {
+    const game = createSurfaceHarness();
+    game.tutorialHintsShown = new Set();
+    game._emitContextualHint('planet');
+    expect(game.surfaceNotifications).toContain('Surface operations online.');
+    expect(game.terminalOverlay.addMessage).not.toHaveBeenCalled();
+    game._emitContextualHint('planet');
+    expect(game.surfaceNotifications).toEqual(['Surface operations online.']);
+  });
+
+  it('skips an empty-fuel Move button but still reaches Scan and Comms', () => {
+    const game = createSurfaceHarness();
+    game.player.terrainVehicle.fuel = 0;
+    expect(
+      game.createSurfaceCommandBar().buttons.find((button: CommandBarButton) => button.id === 'move')?.enabled
+    ).toBe(false);
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'MOVE_RIGHT';
+    const visited: string[] = [];
+    for (let index = 0; index < 10; index++) {
+      visited.push(game.createSurfaceCommandBar().selectedButtonId);
+      game._handleSurfaceVehicleInput();
+    }
+    expect(new Set(visited).size).toBe(10);
+    expect(visited).not.toContain('move');
+    expect(visited).toContain('scan');
+    expect(visited).toContain('communications');
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('map');
+  });
+
+  it('includes situational Embark and Repair in selection, then clamps when leaving the ship', () => {
+    const game = createSurfaceHarness();
+    game.isAtParkedShip = () => true;
+    game.player.terrainVehicle.integrity = 80;
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('embark');
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'MOVE_LEFT';
+    game._handleSurfaceVehicleInput();
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('repair');
+    game.repairRover = vi.fn();
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'ENTER_SYSTEM';
+    game._handleSurfaceVehicleInput();
+    expect(game.repairRover).toHaveBeenCalledOnce();
+    game.isAtParkedShip = () => false;
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('science');
+    expect(enabledSurfaceButtons(game.createSurfaceCommandBar()).map((button) => button.id)).not.toContain(
+      'repair'
+    );
   });
 
   it('opens the target menu from the planetary command bar action', () => {

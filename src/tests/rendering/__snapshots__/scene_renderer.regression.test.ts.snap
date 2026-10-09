@@ -4,7 +4,7 @@ exports[`SceneRenderer visual regressions > does not draw background stars while
 {
   "bounds": {
     "maxX": 73,
-    "maxY": 45,
+    "maxY": 49,
     "minX": 1,
     "minY": 2,
   },
@@ -33,14 +33,14 @@ exports[`SceneRenderer visual regressions > does not draw background stars while
     "r": 1,
     "s": 2,
     "─": 142,
-    "│": 82,
+    "│": 90,
     "┌": 1,
     "┐": 1,
     "└": 1,
     "┘": 1,
-    "█": 2769,
+    "█": 2982,
   },
-  "totalCalls": 3032,
+  "totalCalls": 3253,
 }
 `;
 

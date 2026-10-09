@@ -324,12 +324,14 @@ production build. Its existing large-chunk advisory remains non-fatal.
 ## Responsive Surface Follow-Up
 
 `core/surface_ui.ts` now owns the shared terrain/footer geometry and the
-vehicle-overlay contract. Terrain height reserves the complete resource,
-notification, selected-action and control rows before drawing. This fixes the
-previous action strip being placed below the terminal's last row. Surface scan
-limits use the same dimensions. `SurfaceTelemetryRenderer` draws the reserved
-regions with thin readings and thick key labels. The selected horizontal action
-window follows selection, including commands near the end of the list.
+vehicle-overlay contract. Terrain height reserves resource, sector and
+notification rows before drawing. Surface scan limits use the same dimensions.
+`SurfaceTelemetryRenderer` draws passive readings only: surface commands belong
+to the blue DOM bar, and keyboard navigation uses its enabled buttons in the same
+order. Removing the duplicated canvas action window reclaims four terrain rows
+and prevents invisible legacy actions from taking the selection. The initial
+landing notice also uses the bounded log rather than overprinting it with a
+floating terminal message.
 
 Wide views retain a crew sidebar; narrow views show date, return-to-ship range
 and health below the terrain. Large rosters show the most injured first and

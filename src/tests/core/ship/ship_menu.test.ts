@@ -404,7 +404,7 @@ describe('ship menu', () => {
     expect(game.player.terrainVehicle.deployed).toBe(true);
     expect(game.player.terrainVehicle.fuel).toBe(game.player.terrainVehicle.maxFuel);
     expect(game.shipMenuOpen).toBe(false);
-    expect(game.roverMenuSelection).toBe(1);
+    expect(game.createSurfaceCommandBar().selectedButtonId).toBe('map');
   });
 
   it('requires returning to the parked ship before embarking', () => {
