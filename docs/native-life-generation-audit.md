@@ -86,11 +86,15 @@ primary spectral-class breakdowns and examples. Reachable examples are listed
 first, with eligible but uninhabited worlds kept separate from living worlds.
 It generates neither terrain nor artificial life placements.
 
-## Pending Luna Verification
+## Verification And Remaining Exploration Checks
 
-Implementation and regression preparation are complete. No tests, typechecks,
-lint/build checks, browser runs or new population probes have been executed for
-these changes. Formatting and static diff review are complete.
+The current full check passes the orbit, hydrosphere, eligibility and biology
+regressions, typechecks, lint and build; see the
+[verification record](ai-guide/testing.md#recorded-verification). The earlier
+browser/population baseline above predates this audit. No updated population
+frequency report or generated-native-world browser playthrough is recorded
+here; retain those as separate exploration checks rather than inferring them
+from a green unit suite.
 
 1. Run the focused orbit-sampling, hydrosphere, biosphere, microbial Observatory,
    atmosphere-population and multi-star tests; investigate failures before

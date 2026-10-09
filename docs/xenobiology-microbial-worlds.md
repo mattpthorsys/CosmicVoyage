@@ -112,8 +112,9 @@ atmospheric biosphere feedback and ecology simulation remain deferred.
 ## Verification
 
 The record below covers the baseline before the subsequent native-life generation
-audit. See [the audit](native-life-generation-audit.md) for its fixes and pending
-verification.
+audit. See [the audit](native-life-generation-audit.md) for its fixes and
+remaining population/exploration checks; current automated coverage is recorded
+in the [testing guide](ai-guide/testing.md#recorded-verification).
 
 Verification completed on 2026-10-04 and 2026-10-05. `npm run check` passed documentation,
 format, lint, both TypeScript checks, all 930 tests across 132 test files, and the

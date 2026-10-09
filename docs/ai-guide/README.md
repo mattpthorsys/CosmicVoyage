@@ -75,8 +75,8 @@ verification. The planning documents preserve its design rationale:
   towing contracts, crew hypersleep, contractor support fuel, persistent
   buoy/depot deployment and staged programming/verification milestones.
   These systems are implemented and are dependencies of the depot playthrough.
-- [Heavy-haul foundations](../heavy-haul-foundations.md): current M0-M2 module
-  boundaries, equipment/quote calibration, persistence work, and pending checks.
+- [Heavy-haul foundations](../heavy-haul-foundations.md): M0-M5 module boundaries,
+  equipment/quote calibration, persistence work and dated verification baselines.
 - [Automated frontier-depot implementation plan](../plans/automated-depots-first-version.md):
   resource-limited robotic services, medical care, bounded extraction, supply/survey
   jobs, chart exchange, broadcasts, persistence and staged verification. M0-M7
@@ -89,6 +89,10 @@ verification. The planning documents preserve its design rationale:
 - [Planetary cities first-version implementation plan](../plans/planetary-cities-first-version.md):
   decorative colony settlements, shared orbital/map/surface locations,
   restrained night lights and staged visual verification. M0-M5 have been
-  reviewed; the three-star orbital frame-time limit is documented.
+  reviewed; later orbital atmosphere performance results are recorded separately.
 - [Planetary city foundations](../planetary-cities.md): current generation ownership,
   placement/art budgets, baseline fixtures and verification commands.
+
+The [testing guide](testing.md#recorded-verification) separates the latest full
+automated check from dated browser results and remaining manual playthroughs.
+It also documents the repeatable surface-menu/city-scan/Icon browser check.

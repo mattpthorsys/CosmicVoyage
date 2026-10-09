@@ -1,8 +1,9 @@
 # Planetary Cities First Version Implementation Plan
 
-Status: M0-M4 are implemented and verified. M5 visual review and city-rendering
-verification are complete; a pre-existing three-star atmospheric frame-time gap
-remains documented in [the foundations guide](../planetary-cities.md).
+Status: M0-M5 are implemented and verified. The original three-star atmospheric
+frame-time gap was subsequently reduced below the warmed-frame target on the
+recorded machine; see [the later performance results](../orbit-atmosphere.md)
+and [current verification scope](../ai-guide/testing.md#recorded-verification).
 
 Add decorative human settlements to inhabited planets, using one generated
 settlement layer across orbital view, the landing map and surface travel.

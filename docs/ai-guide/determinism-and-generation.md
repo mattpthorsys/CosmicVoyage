@@ -91,8 +91,9 @@ places bounded dry-ground regions and retains physical patches plus sparse fract
 coverage/emission. It must not alter geology, liquids, materials, deposits or their
 PRNG state. Colony names and preparation/worker ordering do not enter its seed.
 The profile is explicit; native life and orbital depots never imply surface cities.
-City rendering is deferred to later milestones. See
-[planetary-cities.md](../planetary-cities.md) for ownership and pending verification.
+The same layer now supplies orbital lights, landing-map symbols, surface motifs,
+settlement identity and reticle scan descriptions. See
+[planetary-cities.md](../planetary-cities.md) for ownership and recorded verification.
 
 Avoid triggering expensive generation from innocent property reads. The
 long-term direction is explicit preparation followed by side-effect-free

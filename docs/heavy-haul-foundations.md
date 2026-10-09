@@ -207,7 +207,9 @@ hypersleep. The source stays paused until the blackout commits that checkpoint;
 failed storage leaves the source intact and produces a persistent refusal.
 Fade-in ends with a committed arrival report, distinct from final deployment
 and payment. Skipping the animation never skips or repeats the transaction.
-These subsequent presentation changes have tests written, awaiting Luna execution.
+These subsequent presentation changes are included in the current
+[automated verification record](ai-guide/testing.md#recorded-verification).
+The historical manifest browser smoke is not a full delivery/reload playthrough.
 Pickup/deployment contacts move with their host; the departure-boundary contact
 is an explicitly non-orbiting waypoint, excluded from orbital phase snapshots.
 Arrival opens a paused receipt, not another departure action. Journal entries

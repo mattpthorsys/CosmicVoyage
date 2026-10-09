@@ -1,19 +1,21 @@
 # Survey, Comparison And Specialised Expeditions
 
-The four authorised steps are being implemented as separate checkpoints.
-Tests are written alongside implementation; execution and browser collection
-await the user's requested switch to Luna.
+The four authorised steps are implemented and included in the latest full
+automated check. The recorded 2026-10-04/05 Xenobiology browser walkthrough
+includes survey/comparison and pressure-preservation cases; see
+[Microbial Worlds](xenobiology-microbial-worlds.md#verification) and the
+[current verification scope](ai-guide/testing.md#recorded-verification).
 
-1. Habitat surveying: implemented, verification pending. Orbit uses existing
+1. Habitat surveying: implemented. Orbit uses existing
    survey evidence; planetary dossiers show measured terrain, planetary mean
    conditions, visited sites and only locally acquired species-record counts.
    B selects a habitat with a concise physical preview. Undetected biology is
    unresolved; absence of accessible signatures is not proof of a sterile world.
-2. Evidence-based species comparison: implemented, verification pending. X then
+2. Evidence-based species comparison: implemented. X then
    C toggles a paired report; Tab chooses a recorded counterpart. Morphology
    and acquired analysis support qualitative affinity, with convergence and
    unconfirmed ancestry stated explicitly. Hidden family labels are not used.
-3. Individual covering variation: implemented, verification pending. New native
+3. Individual covering variation: implemented. New native
    shell-bearing contacts can have a reinforced covering. Source and container
    retain that form; one resolved physical profile governs mass, stun modelling,
    handling and cargo. Observation reveals the form and sprites show a restrained
@@ -22,7 +24,7 @@ await the user's requested switch to Luna.
    mass/armour adjustments are explicit fictional handling priors, not measured
    dose-response data or proof of genetic adaptation.
 4. Explicit preservation capabilities and one extremophile expedition:
-   implemented, verification pending. Preservation profiles supply the shipyard,
+   implemented. Preservation profiles supply the shipyard,
    capture, transfer and save validator. The 4,200 Cr pressure-preserving cradle
    retains isolated native substrate at up to 30 bar, with six live slots per
    carrier and the existing 80 kg handling limit. One finite 1,600 Cr live
@@ -74,10 +76,9 @@ Ordinary refusals consume no time, cargo, organisms or credits. Research uses
 the same campaign-wide novelty ledger; no specialisation resets scientific
 demand or creates an automatic rare-individual price multiplier.
 
-## Verification Handoff
+## Repeatable Verification
 
-Do not report these additions as verified until Luna runs the following gates.
-Focused regression coverage was written for survey evidence and previews,
+Focused regression coverage covers survey evidence and previews,
 acquired-trait comparisons and input ownership, covering provenance/handling,
 finite paired settlement, pressure screening and colonial generation, typed
 kit capabilities, atomic collection/transfer, live slots, source preservation,
@@ -99,8 +100,8 @@ explicit controlled environment using production community/encounter generation,
 not evidence of that atmosphere on the starting colony. World suitability and
 occurrence are tested separately. Review the PNGs in `/tmp/cosmic-xenobiology`
 for overlap, missing text, clipping and palette consistency; pixel counts alone
-cannot establish visual quality. Fix and commit failures, then update this
-document with actual results and any remaining playtest limitations.
+cannot establish visual quality. The commands repeat the recorded checks;
+fix failures and record a new run's scope separately from historical results.
 
 ## Personal Playthrough
 

@@ -5,8 +5,9 @@ authorised after mission highlighting.
 
 This records the verified biology-version-2/schema-14 checkpoint. The subsequent
 version-3/schema-15 wave is separately documented in the
-[survey expansion handoff](xenobiology-survey-expansion.md); its verification is
-still pending the user's requested Luna switch.
+[survey expansion guide](xenobiology-survey-expansion.md). Current automated and
+recorded browser coverage is summarised in the
+[testing guide](ai-guide/testing.md#recorded-verification).
 
 ## Checkpoints
 

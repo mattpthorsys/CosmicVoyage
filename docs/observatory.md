@@ -131,5 +131,8 @@ desktop/mobile screenshots, nonblank canvases, paused time, exposures, destinati
 save round-trip. Run the complete project checks as well to detect unrelated graphics,
 input, shipyard and save regressions.
 
-Implementation commits are deliberately separated from verification at the user's request;
-the new tests and browser checks have not yet been run.
+The Observatory browser walkthrough passed in the 2026-10-04/05 verification
+recorded in [Microbial Worlds](xenobiology-microbial-worlds.md). Current automated
+coverage is included in the latest [full-check record](ai-guide/testing.md#recorded-verification).
+That does not imply the Observatory browser workflow was rerun during later
+surface-only changes; repeat it when changing detection, filters or observations.

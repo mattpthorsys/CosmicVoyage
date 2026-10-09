@@ -11,7 +11,7 @@ verification. See
 [native expansion checkpoints](../xenobiology-native-expansion.md).
 The next authorised wave adds survey previews, acquired-trait comparisons,
 reinforced covering variation and one pressure-preservation expedition. It is
-implemented, with verification pending the requested Luna handoff. See
+implemented and covered by current automated and recorded browser checks. See
 [survey expansion checkpoints](../xenobiology-survey-expansion.md).
 Later waves remain exploratory, not implementation commitments.
 The latest authorised steps add habitat-directed foraging/shelter activity,
@@ -20,7 +20,7 @@ passed automated and browser verification, followed by a successful personal
 expedition. See the
 [field-research guide and checkpoints](../xenobiology-behaviour-research.md).
 Reproductive material/propagules (step four) are now implemented for one sessile
-mat family, pending Luna verification. See the
+mat family, with automated and recorded browser coverage. See the
 [propagule guide and checkpoints](../xenobiology-propagules.md).
 Codebase baseline inspected: 2026-10-04. The bounded discovery, capture, cargo,
 stasis, and research loop now exists, including the terrain-integrated field
@@ -117,8 +117,8 @@ Preserve established contracts and distinguish them from unfinished extensions:
 | Explicit encounter time and modal pausing | Successful commands advance local time; reading and inactive fields are suspended | Extra behaviour must not silently use accelerated travel or rendering time. |
 | Whole-container transactions and shared occupied volume | Ship and rover specimens share ordinary cargo capacity | New material/carriers must not permit partial organisms, duplicate ownership, or duplicate sales. |
 | Typed commands, bounded actors, and readonly scene models | Implemented with controller/system/renderer separation | Add concrete domain rules rather than more formulas in Game or SceneRenderer. |
-| Versioned snapshots | Schema 16 also retains source-specific behavioural episodes and field-study objectives; current wave verification pending | Sparse deltas or another bounded retention policy remain future work, not an existing foundation. |
-| Evidence-filtered descriptions and handling checks | Explicit solvent, temperature/pressure, substrate isolation, mass and live-slot capabilities; current wave verification pending | Current kits support water only; new chemistry must not be unlocked by an arbitrary class number. |
+| Versioned snapshots | The schema-16 checkpoint added source-specific behavioural episodes and field-study objectives; current regression coverage is recorded in the testing guide | Sparse deltas or another bounded retention policy remain future work, not an existing foundation. |
+| Evidence-filtered descriptions and handling checks | Explicit solvent, temperature/pressure, substrate isolation, mass and live-slot capabilities with current regression coverage | Current kits support water only; new chemistry must not be unlocked by an arbitrary class number. |
 | Terrain-integrated field UI and pixel silhouettes | Implemented with cached surface appearance and two-frame sprites | Appearance is not detailed local geology, habitat simulation, or continuous traversal. |
 
 ### Current limits that should guide expansion

@@ -1,7 +1,11 @@
 # Xenobiology: Viable Mat Propagules
 
-Step four is implemented. Automated and browser verification are pending the
-requested Luna handoff; this is not a test report.
+Step four is implemented. Propagule/comparative workflows passed the recorded
+2026-10-04/05 biology browser check in
+[Microbial Worlds](xenobiology-microbial-worlds.md#verification), and current
+regressions are included in the latest
+[full-check record](ai-guide/testing.md#recorded-verification). Long-session
+demand/reward balance still needs personal playtesting.
 
 ## Scope
 
@@ -114,7 +118,7 @@ positions, tissue history, cargo ownership and previous payments are retained.
 Migration does not grant a harvested batch, clear harm, replenish sampled parents
 or invent reproductive submissions. No new biology RNG draws are introduced.
 
-## Luna Verification
+## Repeatable Verification
 
 Run the normal complete check once:
 

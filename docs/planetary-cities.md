@@ -1,8 +1,11 @@
 # Planetary City Foundations
 
-Status: M0-M4 are implemented and verified. M5 visual review and city-rendering
-verification are complete, with a documented three-star atmospheric performance
-limit. See the [implementation plan](plans/planetary-cities-first-version.md).
+Status: M0-M5 and settlement identity/navigation are implemented and covered by
+the current full check. Later orbital optimisation meets the warmed three-star
+frame target on the recorded machine; see [the performance results](orbit-atmosphere.md)
+and [current verification scope](ai-guide/testing.md#recorded-verification).
+The [implementation plan](plans/planetary-cities-first-version.md) retains the
+original milestone rationale and historical measurements.
 
 ## Visual Budgets
 
@@ -130,7 +133,8 @@ and regional views will provide the closer-scale city presentation.
 ## Map And Regional Presentation (M3)
 
 `src/rendering/scenes/settlement_surface_renderer.ts` owns the shared map
-projection and a small library of urban, sealed-habitat and industrial motifs.
+projection and prepares urban, sealed-habitat and industrial motifs. Regional
+motifs are shared with the Icon atlas through `src/constants/settlement_symbols.ts`.
 Preparation blends four restrained structure colours into each site's existing
 dry material and selects a fixed orientation from native coordinates. It is
 cached by settlement-layer identity/version and terrain, palette, liquid and
@@ -378,11 +382,18 @@ surface data is requested outside rendering, with a modal-session and live-body
 guard against stale asynchronous completion. Existing dossier pause and raster
 occlusion rules apply to both directory and detail views.
 
-Focused identity, wrapping, selection, landing-confirmation, worker-lifecycle,
-overlay and buffer-bound tests have been written. Formatting, lint, both type
-checks and function-documentation checks pass; runtime tests have not been run
-for these three follow-ups. Luna must run the
-new tests, desktop/narrow captures and three-star performance measurements.
+Identity, wrapping, selection, landing-confirmation, worker-lifecycle, overlay
+and buffer-bound regressions are included in the latest full check. The later
+desktop/narrow orbital captures and three-star performance results are recorded
+in [Orbital Atmosphere](orbit-atmosphere.md#performance-and-verification).
+
+Regional scans identify the actual footprint at the reticle coordinates, even
+when the rover is elsewhere, and prioritise its type/name/structural description
+in the bounded log. Empty cells do not inherit a nearby city. The Icon atlas
+contains coloured samples from the shared motif library plus rover/creature
+markers; it suppresses foreground HUD text and lines while open. Repeat these
+surface checks with `npm run test:surface:browser`; see the
+[browser setup](ai-guide/testing.md#surface-browser-check).
 
 ## Generated Data Ownership
 

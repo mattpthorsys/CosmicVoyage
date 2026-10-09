@@ -17,17 +17,18 @@ comparative-research additions also passed automated and browser verification.
 Their checkpoints, verification results and personal expedition are in
 [the native expansion handoff](xenobiology-native-expansion.md).
 
-The latest survey previews, evidence comparisons, reinforced coverings and
-pressure-preservation expedition are implemented, with verification pending
-the requested Luna handoff. See [the survey expansion handoff](xenobiology-survey-expansion.md).
+Survey previews, evidence comparisons, reinforced coverings and the
+pressure-preservation expedition are implemented and covered by current
+automated regressions. See [the survey expansion guide](xenobiology-survey-expansion.md)
+and the [recorded verification scope](ai-guide/testing.md#recorded-verification).
 
 Habitat-directed feeding/shelter trips, persistent witnessed behaviour and finite
 observation-only surveys passed automated and browser verification. See
 [the field-research guide](xenobiology-behaviour-research.md) for controls,
 personal checkpoints and payment rules.
 
-Finite viable propagules from sessile mats are now implemented, pending Luna
-verification. Analyse an unharmed mat, approach it and use `I` Cargo to harvest
+Finite viable propagules from sessile mats are implemented and covered by
+automated and recorded browser checks. Analyse an unharmed mat, approach it and use `I` Cargo to harvest
 its dormant buds while leaving the parent intact. See
 [the reproductive-material guide](xenobiology-propagules.md) for the contract,
 preservation limits, distinct demand and personal expedition.

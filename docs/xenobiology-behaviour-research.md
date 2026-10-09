@@ -1,8 +1,9 @@
 # Xenobiology: Habitat Activity And Field Research
 
-Status: implementation committed in three stages; automated checks and browser
-verification are pending the requested Luna handoff. No measured performance
-or successful playtest is claimed by this document.
+Status: the three-stage behaviour work passed automated and browser verification
+in `8822852`. The later propagule workflow is covered by the recorded
+2026-10-04/05 biology walkthrough and current full suite. No measured performance
+claim is made here; the successful personal expedition is recorded below.
 
 ## What Changed
 
@@ -113,7 +114,7 @@ species, specimens or knowledge.
   observations. Optional biological traits do not reroll old identities or
   unrelated random streams. Saved episodes reference real field/source IDs.
 
-## Luna Verification Handoff
+## Repeatable Verification
 
 Run focused tests for `organism_foraging`, `behaviour_observations`,
 `behaviour_research`, biological contracts/guidance, Game integration, save
@@ -131,8 +132,9 @@ COSMIC_URL=http://127.0.0.1:5175/ PLAYWRIGHT_MODULE=/home/mpalmer/.cache/ms-play
 Inspect its desktop/narrow captures in `/tmp/cosmic-xenobiology`, especially the
 new ethology dossier, source markers and research hand-in. The walkthrough
 also contains the previously pending lethal-confirmation, stunned-contact,
-field Operations and shipyard-repair checks. Announce results separately;
-this document is an implementation handoff, not a test report.
+field Operations and shipyard-repair checks. These cases passed in the
+[recorded biology walkthrough](xenobiology-microbial-worlds.md#verification);
+record the scope of a new run separately from those historical results.
 
 ## Step Four
 
@@ -140,6 +142,6 @@ The three stages above passed full automated and browser verification in
 `8822852` (840 tests). The user also completed a successful personal expedition.
 
 Step four now implements finite viable buds from one sessile mat family,
-with distinct demand, provenance and preservation. It is pending Luna
-verification. See [the propagule guide and checkpoints](xenobiology-propagules.md).
+with distinct demand, provenance and preservation. See
+[the propagule guide and recorded checks](xenobiology-propagules.md).
 Breeding, population growth and a general reproductive simulation remain deferred.

@@ -3,8 +3,10 @@
 M4-M5 implementation and automated verification are complete. The current
 browser smoke covers launch, Operations, and the empty manifest at desktop and
 narrow widths. It does not replace the full contract playthrough described below.
-The subsequent Yes/No dialogs and voyage presentation have regression coverage
-written; their automated and browser verification is awaiting the Luna stage.
+The subsequent Yes/No dialogs, voyage presentation, route variety and homebound
+travel are included in the current automated suite. See the
+[verification scope](ai-guide/testing.md#recorded-verification); a full contract
+browser journey is distinct from the original manifest smoke check.
 
 ## First Local Contract
 
@@ -120,12 +122,9 @@ or docking uses that selected body even if its parent or a neighbour is closer.
 An out-of-range selection does not silently substitute another object. A moon
 opens its own orbital view while retaining its parent as the local-space reference.
 
-The station-variety, longer-route and precise-approach changes have regression
-coverage prepared but have not yet undergone the Luna verification pass.
-
-The subsequent delivered-depot notices, explicit docking target, automatic
-homebound voyages and orbital-refusal feedback have regression coverage prepared
-for the next Luna pass.
+Station variety, longer routes, precise approach, delivered-depot notices,
+explicit docking targets, automatic homebound voyages and orbital-refusal
+feedback have regression coverage in the latest full-check record.
 Verify remote deployment, deferred return after reload and changing another
 navigation destination, Yes/No cancellation, docking at the delivered depot,
 orbital insertion after deployment, fuel/time accounting and repeat-return refusal.
@@ -142,11 +141,13 @@ orbital insertion after deployment, fuel/time accounting and repeat-return refus
   suppressed travel telemetry, and there were no JavaScript errors.
 - Not yet personally exercised end-to-end in browser: accepting and completing
   local/remote contracts, commissioning infrastructure, and save/reload while
-  docked at a deployed depot. Playwright is not installed in this environment.
+  docked at a deployed depot. This was the scope of the original smoke run, not a
+  claim that optional browser tooling is unavailable now.
 
-The subsequent confirmation and voyage-feedback changes are not included in
-those baseline results. Their new dialog, input, transition, mission-acceptance,
-voyage-checkpoint, and rendering regression suites are ready for Luna verification.
+These historical results predate the later confirmation and voyage-feedback
+changes. Their dialog, input, transition, mission-acceptance, voyage-checkpoint
+and rendering regressions are included in the current full check. Retain the
+full local/remote browser playthrough below as a separate end-to-end gate.
 
 Start with focused tests:
 
