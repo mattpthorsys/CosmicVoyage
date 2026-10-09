@@ -7,10 +7,10 @@ import {
 import { isLiquidCovered, type SurfaceLiquidOverlay } from '../../entities/planet/surface_liquid';
 import { getSurfaceDisplayColour, type SurfaceMaterialMap } from '../../entities/planet/surface_material';
 import { GLYPHS } from '../../constants/visual';
+import { SETTLEMENT_MOTIFS, type SettlementMotif as Motif } from '../../constants/settlement_symbols';
 import { adjustBrightness, hexToRgb, interpolateColour, rgbToHex } from '../colour';
 import type { ScreenBuffer } from '../screen_buffer';
 
-type Motif = readonly string[];
 type SettlementPalette = readonly [string, string, string, string];
 
 interface SettlementVisualCell {
@@ -36,25 +36,6 @@ interface SettlementVisualCache {
   readonly visuals: PreparedSettlementVisuals | null;
 }
 
-// These are regional symbols, not streets measured in metres. Transparent
-// pixels retain natural terrain; four colours suggest roofs, pads and short links.
-const MOTIFS: Record<SettlementArchetype, { small: Motif; medium: Motif; large: Motif }> = {
-  urban: {
-    small: ['12.', '11.', '.03'],
-    medium: ['12.1', '11.3', '..00', '221.'],
-    large: ['.1122.', '.1222.', '00..00', '..00..', '221.1.', '211.3.'],
-  },
-  sealed: {
-    small: ['121', '1.1', '131'],
-    medium: ['.11.', '1221', '1231', '.11.'],
-    large: ['.1111.', '122221', '12..21', '12..21', '122231', '.1111.'],
-  },
-  industrial: {
-    small: ['11.', '22.', '.03'],
-    medium: ['..33', '1122', '1122', '..00'],
-    large: ['1122..', '1122.3', '..00..', '221100', '2211..', '...33.'],
-  },
-};
 const COMPACT_MOTIF: Motif = ['12', '13'];
 const MAP_MOTIFS: Record<SettlementArchetype, Motif> = {
   urban: ['.2.', '121', '1.1'],
@@ -168,7 +149,7 @@ export class SettlementSurfaceRenderer {
           cell.x === wrapLongitude(Math.floor(site.x), layer.longitudePeriod) &&
           cell.y === Math.floor(site.y);
         if (!core && cell.coverage < 0.02) continue;
-        const motifs = MOTIFS[site.archetype];
+        const motifs = SETTLEMENT_MOTIFS[site.archetype];
         // Stable coordinates select library orientations without touching any world PRNG.
         const turns = (cell.x * 13 + cell.y * 7 + cell.siteIndex * 11) % 4;
         const motif =

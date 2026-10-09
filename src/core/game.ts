@@ -86,6 +86,12 @@ import {
 import { createHelpReferenceLines } from './help_reference';
 import { getPlanetMapSize, OrbitScreenModel } from './orbit_ui';
 import { createSurfaceScreenLayout } from './surface_ui';
+import {
+  createSurfaceLegendEntries,
+  createSurfaceLegendScreen,
+  SURFACE_LEGEND_PAGE_SIZE,
+  type SurfaceLegendEntry,
+} from './surface_legend';
 import { OrbitModeController } from './modes/orbit_mode_controller';
 import {
   formatMissionDetail,
@@ -7268,7 +7274,7 @@ export class Game {
 
   /** Returns surface legend visible rows. */
   private getSurfaceLegendVisibleRows(): number {
-    return 10;
+    return SURFACE_LEGEND_PAGE_SIZE;
   }
 
   /** Creates surface legend model. */
@@ -7284,75 +7290,17 @@ export class Game {
     );
     this.surfaceMode.legendSelection = viewport.selectedIndex;
     this.surfaceMode.legendOffset = viewport.viewOffset;
-    return {
-      title: 'Surface Icon Legend',
-      subtitle: 'Planetary surface symbols and instrument marks.',
-      columns: ['ICON', 'SIGNATURE', 'MEANING'],
-      widths: [8, 18, 56],
+    return createSurfaceLegendScreen(
       rows,
-      selectedIndex: this.surfaceMode.legendSelection,
-      viewOffset: this.surfaceMode.legendOffset,
-      visibleRowCount: visibleRows,
-      footer: ['Up/Down inspect  PageUp/PageDown scroll  Esc/Left/Right close'],
-    };
+      this.surfaceMode.legendSelection,
+      this.renderer.getGridCols(),
+      this.renderer.getGridRows()
+    );
   }
 
   /** Returns surface legend rows. */
-  private getSurfaceLegendRows(): TextTableRow[] {
-    return [
-      {
-        id: 'player',
-        cells: [
-          this.player.render.char,
-          'Crew position',
-          'Current location of the active surface party or terrain vehicle.',
-        ],
-      },
-      {
-        id: 'ship',
-        cells: ['S', 'Parked ship', 'Landed starship. Return here to embark or launch back to orbit.'],
-      },
-      {
-        id: 'resource',
-        cells: [
-          '%',
-          'Mineral return',
-          'Concentrated local resource that can be mined if the vehicle is deployed.',
-        ],
-      },
-      {
-        id: 'scanner',
-        cells: ['< >', 'Scan reticle', 'Flashing cursor around the selected local terrain cell.'],
-      },
-      {
-        id: 'crosshair',
-        cells: ['+', 'Local fix', 'Central surface navigation reference around the current position.'],
-      },
-      {
-        id: 'high',
-        cells: [
-          'High',
-          'Relief scale',
-          'Upper terrain colours indicate ridges, uplands, or exposed high ground.',
-        ],
-      },
-      {
-        id: 'low',
-        cells: [
-          'Low',
-          'Relief scale',
-          'Lower terrain colours indicate basins, plains, or local depressions.',
-        ],
-      },
-      {
-        id: 'terrain',
-        cells: [
-          GLYPHS.BLOCK,
-          'Terrain colour',
-          'Surface colour is generated from planet type, height, atmosphere, and local conditions.',
-        ],
-      },
-    ];
+  private getSurfaceLegendRows(): SurfaceLegendEntry[] {
+    return createSurfaceLegendEntries(this.player.render.char);
   }
 
   /** Starts surface cursor scan. */
@@ -7431,6 +7379,15 @@ export class Game {
       this.addSurfaceNotification(
         `Biological signature: ${site.label} X${site.x} Y${site.y}. B investigates when nearby.`
       );
+    }
+    const settlement = getSurfaceSettlementIdentity(surfaceData.settlements, x, y);
+    if (settlement) {
+      // A regional footprint identifies structures in this scanned cell, not
+      // the crew's cell or a nearby city centre. Do not imply working services.
+      this.addSurfaceNotification(
+        `${settlement.classification}: ${settlement.name}. ${settlement.description}`
+      );
+      this.statusMessage = `Surface scan: ${settlement.classification} / ${settlement.name}.`;
     }
     this.forceFullRender = true;
   }
@@ -9368,6 +9325,7 @@ export class Game {
       Boolean(this.activeEncounter) ||
       this.shipMenuOpen ||
       this.targetMenuOpen ||
+      this.surfaceLegendOpen ||
       this.galaxyMapOpen ||
       (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen)
     );

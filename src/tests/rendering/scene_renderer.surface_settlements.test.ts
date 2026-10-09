@@ -3,6 +3,7 @@ import { CONFIG } from '../../config';
 import { GLYPHS } from '../../constants/visual';
 import type { OrbitScreenModel } from '../../core/orbit_ui';
 import { Player } from '../../core/player';
+import { createSurfaceLegendEntries, createSurfaceLegendScreen } from '../../core/surface_legend';
 import { Planet } from '../../entities/planet';
 import type { SurfaceSettlementLayer } from '../../entities/planet/surface_settlements';
 import type { SystemDataGenerator } from '../../generation/system_data_generator';
@@ -266,6 +267,35 @@ describe('production landing-map and surface city rendering', () => {
             px < (x + 1) * 8 && px + width > x * 8 && py < (y + 1) * 8 && py + height > y * 8
         )
       ).toBe(false);
+    }
+  });
+
+  it.each([
+    [24, 24],
+    [40, 45],
+    [80, 32],
+    [120, 64],
+  ])('renders readable city legend diagrams above cleared surface art at %sx%s', (cols, rows) => {
+    const { buffer, renderer, context } = display(cols, rows);
+    const text = vi.spyOn(buffer, 'drawString');
+    const entries = createSurfaceLegendEntries('@');
+    for (const archetype of ['urban', 'sealed', 'industrial']) {
+      text.mockClear();
+      context.fillRect.mockClear();
+      buffer.drawScaledChar(GLYPHS.BLOCK, 3, 3, '#ffffff', '#ffffff', 0.5, 0.5);
+      const selected = entries.findIndex((entry) => entry.archetype === archetype);
+      renderer.drawTextModalTable(createSurfaceLegendScreen(entries, selected, cols, rows));
+      const rendered = text.mock.calls.map(([value]) => value).join(' ');
+      expect(rendered).toContain(entries[selected].cells[1].split(' ')[0]);
+      expect(text.mock.calls.filter(([value]) => value === GLYPHS.BLOCK).length).toBeGreaterThan(4);
+      for (const [value, x, y] of text.mock.calls) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x + value.length).toBeLessThanOrEqual(cols);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThan(rows);
+      }
+      buffer.renderFull();
+      expect(context.fillRect.mock.calls.some(([, , , height]) => height === 4)).toBe(false);
     }
   });
 });

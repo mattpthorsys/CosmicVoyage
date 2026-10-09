@@ -121,41 +121,50 @@ describe('Game main render signatures', () => {
     expect(game.lastMainRenderSignature).toBe('');
   });
 
-  it('redraws overlays without repainting an unchanged main scene', () => {
-    const game = createRenderGateHarness();
-    const overlayContext = {} as CanvasRenderingContext2D;
-    const clearMain = vi.fn();
-    const clearOverlay = vi.fn();
-    const renderAstrometric = vi.fn();
-    const renderTerminal = vi.fn();
+  it.each([false, true])(
+    'clears overlays and suppresses foreground HUD when legend open=%s',
+    (legendOpen) => {
+      const game = createRenderGateHarness();
+      const overlayContext = {} as CanvasRenderingContext2D;
+      const clearMain = vi.fn();
+      const clearOverlay = vi.fn();
+      const renderAstrometric = vi.fn();
+      const renderTerminal = vi.fn();
 
-    Object.assign(game, {
-      renderer: {
-        clear: clearMain,
-        clearOverlay,
-        getOverlayContext: () => overlayContext,
-        getOverlayCanvas: () => ({ width: 640, height: 480 }),
-        getCharWidthPx: () => 8,
-        getCharHeightPx: () => 16,
-      },
-      astrometricOverlay: { render: renderAstrometric },
-      terminalOverlay: { render: renderTerminal },
-      lastFrameProfile: { renderPrepMs: 12, overlayMs: 0 },
-      renderTravelDateTimeHud: vi.fn(),
-      renderPerformanceOverlay: vi.fn(),
-      getMainRenderSignature: () => 'stable',
-      canSkipMainRender: () => true,
-      shouldRenderOverlay: () => true,
-    });
+      Object.assign(game, {
+        renderer: {
+          clear: clearMain,
+          clearOverlay,
+          getOverlayContext: () => overlayContext,
+          getOverlayCanvas: () => ({ width: 640, height: 480 }),
+          getCharWidthPx: () => 8,
+          getCharHeightPx: () => 16,
+        },
+        astrometricOverlay: { render: renderAstrometric },
+        terminalOverlay: { render: renderTerminal },
+        lastFrameProfile: { renderPrepMs: 12, overlayMs: 0 },
+        renderTravelDateTimeHud: vi.fn(),
+        renderPerformanceOverlay: vi.fn(),
+        getMainRenderSignature: () => 'stable',
+        canSkipMainRender: () => true,
+        shouldRenderOverlay: () => true,
+        surfaceLegendOpen: legendOpen,
+      });
 
-    game._render();
+      game._render();
 
-    expect(clearMain).not.toHaveBeenCalled();
-    expect(clearOverlay).toHaveBeenCalledOnce();
-    expect(renderAstrometric).toHaveBeenCalledWith(overlayContext, 8, 16);
-    expect(renderTerminal).toHaveBeenCalledWith(overlayContext, 640, 480);
-    expect(game.lastFrameProfile.renderPrepMs).toBe(0);
-  });
+      expect(clearMain).not.toHaveBeenCalled();
+      expect(clearOverlay).toHaveBeenCalledOnce();
+      if (legendOpen) {
+        expect(renderAstrometric).not.toHaveBeenCalled();
+        expect(renderTerminal).not.toHaveBeenCalled();
+      } else {
+        expect(renderAstrometric).toHaveBeenCalledWith(overlayContext, 8, 16);
+        expect(renderTerminal).toHaveBeenCalledWith(overlayContext, 640, 480);
+      }
+      expect(game.lastFrameProfile.renderPrepMs).toBe(0);
+    }
+  );
 
   it('formats the in-game clock from 3015 AD', () => {
     const game = createRenderGateHarness();

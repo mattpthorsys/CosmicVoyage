@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CargoSystem } from '../../../systems/cargo_systems';
 import { Game } from '../../../core/game';
 import { Player } from '../../../core/player';
+import { settlementLayerFixture } from '../../fixtures/settlements';
+import { getSettlementCatalog } from '../../../entities/planet/settlement_identity';
 
 /** Creates surface scan harness. */
 function createSurfaceScanHarness(): any {
@@ -96,5 +98,67 @@ describe('surface scan cursor', () => {
     game.player.position.surfaceX = 11;
 
     expect(game.createSurfaceCommandBar().leftButtons).toEqual([]);
+  });
+
+  it.each(['urban', 'sealed', 'industrial'] as const)(
+    'reports %s structures in the scanned cell, even when the rover is outside the footprint',
+    (archetype) => {
+      const game = createSurfaceScanHarness();
+      const layer = settlementLayerFixture(
+        [{ x: 12, y: 9, coverage: 0.8, emission: 0.4, siteIndex: 0 }],
+        32,
+        archetype
+      );
+      game.stateManager.currentPlanet.settlements = layer;
+      game.surfaceScanCursor = { dx: 2, dy: -1 };
+      game.confirmSurfaceCursorScan();
+      const identity = getSettlementCatalog(layer)[0];
+      expect(game.surfaceNotifications[0]).toContain(identity.classification);
+      expect(game.surfaceNotifications[0]).toContain(identity.name);
+      expect(game.surfaceNotifications[0]).toContain(identity.description);
+      expect(game.statusMessage).toContain(identity.classification);
+      expect(game.surfaceNotifications.join('\n')).toContain('Iron');
+      expect(game.surfaceNotifications.join('\n')).toContain('281 K');
+      expect(game.surfaceScanCursor).toBeNull();
+    }
+  );
+
+  it('does not describe a nearby city as structures at an empty scanned location', () => {
+    const game = createSurfaceScanHarness();
+    game.stateManager.currentPlanet.settlements = settlementLayerFixture(
+      [{ x: 10, y: 10, coverage: 0.8, emission: 0.4, siteIndex: 0 }],
+      32
+    );
+    game.surfaceScanCursor = { dx: 2, dy: -1 };
+    game.confirmSurfaceCursorScan();
+    expect(game.statusMessage).toBe('Surface scan complete.');
+    expect(game.surfaceNotifications.join('\n')).not.toMatch(/settlement|structures|Pressure-isolated/);
+  });
+
+  it('recognises a settlement at the duplicate longitude endpoint', () => {
+    const game = createSurfaceScanHarness();
+    const layer = settlementLayerFixture(
+      [{ x: 0, y: 10, coverage: 0.8, emission: 0.4, siteIndex: 0 }],
+      32,
+      'sealed'
+    );
+    game.stateManager.currentPlanet.settlements = layer;
+    game.player.position.surfaceX = 30;
+    game.surfaceScanCursor = { dx: 1, dy: 0 };
+    game.confirmSurfaceCursorScan();
+    expect(game.surfaceNotifications[0]).toContain('Sealed habitat complex');
+  });
+
+  it('keeps settlement detection visible when the same scan also returns a biological habitat', () => {
+    const game = createSurfaceScanHarness();
+    game.stateManager.currentPlanet.settlements = settlementLayerFixture(
+      [{ x: 10, y: 10, coverage: 0.8, emission: 0.4, siteIndex: 0 }],
+      32
+    );
+    game.getBiosphere = () => ({ sites: [{ label: 'Wetland', x: 10, y: 10 }] });
+    game.surfaceScanCursor = { dx: 0, dy: 0 };
+    game.confirmSurfaceCursorScan();
+    expect(game.surfaceNotifications[0]).toContain('Open-air urban settlement');
+    expect(game.surfaceNotifications[1]).toContain('Biological signature');
   });
 });

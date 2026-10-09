@@ -145,7 +145,14 @@ the blue DOM command bar, whose enabled buttons also determine keyboard selectio
 and Enter activation in display order. Do not maintain a second rover menu or
 reserve canvas rows for the DOM controls: the facade already budgets their height.
 Small displays move crew health beneath the terrain. The Icon
-command retains the detailed legend without painting labels over travel.
+command opens the scrollable coloured atlas prepared by `core/surface_legend.ts`.
+Its city diagrams reuse `constants/settlement_symbols.ts`, and field rover art
+comes from `constants/surface_symbols.ts`; diagrams are enlarged terminal-block
+samples, while terrain art inherits its local palette and seeded orientation.
+While the atlas is open, suppress foreground HUD text and lines on the overlay
+canvas so they cannot obscure the legend.
+Regional scans identify the settlement footprint at the reticle coordinate and
+prioritise its type, name and structural description in the bounded log.
 The optional settlement sector label also has reserved rows, so entering or
 leaving a mapped footprint never shifts the viewport or scanner bounds.
 

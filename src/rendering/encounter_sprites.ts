@@ -4,6 +4,7 @@ import type {
   SpeciesDefinition,
 } from '../entities/biology/biology_types';
 import { PRNG } from '../utils/prng';
+export { ROVER_SPRITE } from '../constants/surface_symbols';
 
 export interface PixelSprite {
   readonly frames: readonly (readonly string[])[];
@@ -31,11 +32,6 @@ const FAMILY_PALETTES: Record<OrganismAnatomy['pigment'], readonly string[]> = {
   red: ['#3d2731', '#c4778d', '#e9b6a6', '#fbecd0'],
   violet: ['#2e2b39', '#9b87bf', '#cec3d8', '#eef2cc'],
   pale: ['#303737', '#aab4ad', '#dbe2ce', '#f4ecc1'],
-};
-
-export const ROVER_SPRITE: PixelSprite = {
-  frames: [['1.22.1', '123321', '123321', '1.22.1']],
-  palette: ['#1b2428', '#71c7cd', '#d9f5ec'],
 };
 
 /** Bakes tiny four-colour silhouettes once; visual variation never advances a gameplay RNG. */
