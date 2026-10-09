@@ -87,7 +87,7 @@ npm run check
 
 ## Recorded Verification
 
-The latest recorded full check on 2026-10-09 passed all 1,400 tests across 182
+The latest recorded full check on 2026-10-09 passed all 1,414 tests across 183
 files, function-documentation and formatting checks, lint, both typechecks and
 the production build on Node 20.19.4. This includes the current biology,
 observatory, towing, depot, settlement and persistence regressions. Vite's
@@ -96,11 +96,10 @@ large-bundle advisory remains nonfatal.
 The maintenance verification also built the Docker test image on Node 20.19.4:
 clean `npm ci`, both typechecks, all 1,400 tests and the production build passed.
 The Docker image does not run documentation, formatting or lint checks; those
-passed locally. npm reported development-tooling security advisories during the
-fresh install; `npm audit --omit=dev --json` reported zero runtime advisories at
-the time of this check. A passing build is not a security guarantee. Tooling
-upgrades remain a separate maintenance task; no locked dependency versions
-changed here.
+passed locally. The subsequent tooling update and clean installs reported zero
+npm advisories, including development dependencies. Earlier pre-update installs
+had development-tooling advisories; those reports do not describe the updated
+lockfile. The migration and its verification scope are recorded below.
 
 Browser evidence has a separate scope:
 
@@ -122,13 +121,16 @@ A full unit-suite pass is not a rerun of every browser scenario, a population
 frequency measurement or evidence that long-session balance is enjoyable.
 Preserve dated historical reports and state exactly which checks a new run covers.
 
-## Maintenance Verification Queue
+## Maintenance Verification
 
 Preparation on 2026-10-09 updates Vitest/UI to 4.1.11, Vite to 6.4.4,
 ESLint to 9.39.5 and typescript-eslint to 8.71.1. The combined typescript-eslint
 package already supplies the parser/plugin used by the flat configuration;
 redundant direct entries were removed. Compatible transitive security updates
 are in the lockfile. Node 20.19.4 and the locked runtime `rot-js` are unchanged.
+The package engine declaration and README require Node 20.x (20.19+), 22.x
+(22.13+), or 24+; the locked lint dependency `eslint-visitor-keys` 5.0.1 excludes
+earlier versions.
 Vitest discovery is restricted to `src/tests`, with four maximum workers and
 without its removed `minWorkers` setting.
 
@@ -151,14 +153,33 @@ round-trip), and xenobiology (scan, dossier, collection, sale, contracts,
 research, pressure equipment and navigation). All reported zero browser errors.
 The observatory and xenobiology browser fixtures were updated to include current
 save fields and the commerce service expected by production shipyard rows. The
-xenobiology import helper now waits for asynchronous terrain rendering before
-checking the stunned-contact badge, rather than sampling a stale sprite canvas.
+two checks share `scripts/browser_save_import.cjs`. Its passive observer of the
+renderer's public scene and buffer methods requires a new renderer instance to
+commit the expected scene, together with a new checkpoint in `SESSION_SAVE_KEY`.
+Old autosaves, legacy keys and surface-loading frames cannot acknowledge an
+import. Pixel assertions still verify drawing after readiness; scene readiness
+does not depend on terrain brightness or the presence of visible creatures.
+Visible import/startup failures are reported immediately from either application
+menu. Install this observer before importing the first game in a disposable page.
+
+The subsequent maintenance audit added 14 regression cases for stale checkpoints,
+old renderers, loading/wrong scenes, missing encounters, legacy session keys,
+malformed saves and visible startup errors. The updated isolated tree passed
+`npm run check` again: all 1,414 tests across 183 files, documentation,
+formatting, lint, both typechecks and production build. The observatory and
+xenobiology browser walkthroughs were rerun with the shared helper and both
+reported zero browser errors, including repeated imports, desktop/narrow
+captures and the stunned-contact marker. Every locked dependency's Node engine
+range accepts the newly documented minimums (20.19.0, 22.13.0 and 24.0.0), and
+the package/lockfile root engine declarations match. These audit changes do not
+alter gameplay, generated worlds or installed packages under the existing live
+development server.
 
 The biosphere probe was rerun with requests for 150 and 600 catalogue systems,
 using three seeds in near-human and remote regions. Sparse projection means the
-600 request yielded 705 actual near-region and 1,311 actual remote-region
-systems across the three seeds. Seven slot-zero native inhabited worlds were
-found in each region; samples are too small and environmentally selective to
+600 request yielded 705 enterable slot-zero near-region and 1,311 enterable
+slot-zero remote-region systems across the three seeds. Seven native inhabited
+worlds were found in each region; samples are too small and environmentally selective to
 establish a reliable near-versus-frontier discovery curve. The default seed had
 no native inhabited slot-zero world in its 180 sampled near-region systems, but
 only two bodies met the life-generation eligibility checks. Do not interpret
@@ -168,7 +189,9 @@ Deterministic probe examples for manual play are `biosphere-probe-b` at
 (-99,-172), Gamma-551X I (simple multicellular). These are probe seeds, not
 claims about the player's current save.
 
-Economy guardrails passed with 1,000 starting credits and no test grant. The
+Economy guardrails passed with the intended 1,000-credit normal starting balance.
+The game still starts with the temporary 5,000-credit observatory playtest
+allowance; the balance tests explicitly override it to 1,000 credits. The
 25 ly class-1 and 120 ly class-1/class-3 representative round trips netted
 323, 320 and 321 credits respectively, below a 650-credit cargo pod and a
 3,600-credit observatory refit. The measurements include funded supply and
@@ -176,10 +199,11 @@ survey work, science sales, refuelling, repairs and medical service.
 
 A warmed three-star planetary-city profile on Chrome 143 measured 10.2-11.4 ms
 p95 per frame with cities rendered, versus 9.9-11.1 ms without them, at a
-120x64 viewport. Both remain under the 16.7 ms 60 Hz frame budget; one frame
-spiked to 25.8 ms. The built assets contain a single 1.1 MB application chunk
-and three 32-60 KB workers, plus fonts and CSS. The existing bundle-size warning
-is therefore retained; no thresholds, rendering quality or generated-world
+120x64 viewport. These are warmed orbital-renderer timings, not whole-application
+frame times or a guarantee of sustained 60 Hz gameplay; one frame spiked to
+25.8 ms. The built assets contain a single 1.1 MB application chunk
+and three approximately 30-59 kB workers, plus fonts and CSS. The existing
+bundle-size warning is therefore retained; no thresholds, rendering quality or generated-world
 fingerprints were changed.
 
 The heavy-haul integration suite already verifies local, medium and heavy

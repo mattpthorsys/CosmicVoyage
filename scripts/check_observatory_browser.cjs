@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { createBrowserSaveImporter } = require('./browser_save_import.cjs');
 
 /** Checks the production instrument through physical keys, real purchases and validated save import. */
 async function main() {
@@ -104,33 +105,7 @@ async function main() {
       await page.keyboard.press(key, { delay: 50 });
       await page.waitForTimeout(80);
     };
-    /** Imports through the application's normal picker and waits for the new game to become visible. */
-    const load = async (save) => {
-      const originalSavedAt = save.savedAt;
-      await page.locator('#saveImportInput').setInputFiles({
-        name: 'observatory-fixture.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(save)),
-      });
-      await page.waitForFunction(
-        ({ seed, originalSavedAt }) => {
-          const key = Object.keys(sessionStorage).find((key) => key.startsWith('cosmic-voyage.session.v'));
-          const imported = key && JSON.parse(sessionStorage.getItem(key));
-          const failed = document.querySelector('#splashMessage').textContent.startsWith('Import failed:');
-          return (
-            failed ||
-            (document.querySelector('#splashScreen').hidden &&
-              imported?.seed === seed &&
-              imported.savedAt !== originalSavedAt)
-          );
-        },
-        { seed: save.seed, originalSavedAt },
-        { timeout: 15000 }
-      );
-      const message = await page.locator('#splashMessage').textContent();
-      assert(!message.startsWith('Import failed:'), message);
-      await page.waitForTimeout(600);
-    };
+    const load = await createBrowserSaveImporter(page);
     /** Reads a real application checkpoint rather than accessing a running Game's private fields. */
     const checkpoint = async () => {
       await press('F10');

@@ -151,7 +151,7 @@ style.
 
 ## Requirements
 
-- Node.js 20.9 or newer on the 20.x line, or a compatible 22+ release
+- Node.js 20.x (20.19+), 22.x (22.13+), or 24+
 - npm 9.8.0 or newer
 - A browser with Canvas 2D and Web Worker support
 

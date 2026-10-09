@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { createBrowserSaveImporter } = require('./browser_save_import.cjs');
 
 /** Exercises the production application through keyboard controls and versioned JSON import/export. */
 async function main() {
@@ -95,62 +96,7 @@ async function main() {
         },
       };
     });
-    /** Uses the real shared import picker, never assigning state into a running Game. */
-    const load = async (save) => {
-      const originalSavedAt = save.savedAt;
-      await page.locator('#saveImportInput').setInputFiles({
-        name: 'xeno-fixture.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(save)),
-      });
-      await page.waitForFunction(
-        ({ seed, originalSavedAt }) => {
-          const saveKey = Object.keys(sessionStorage).find((key) =>
-            key.startsWith('cosmic-voyage.session.v')
-          );
-          const imported = saveKey && JSON.parse(sessionStorage.getItem(saveKey));
-          const failed = document.querySelector('#splashMessage').textContent.startsWith('Import failed:');
-          return (
-            failed ||
-            (document.querySelector('#splashScreen').hidden &&
-              imported?.seed === seed &&
-              imported.savedAt !== originalSavedAt)
-          );
-        },
-        { seed: save.seed, originalSavedAt },
-        { timeout: 15000 }
-      );
-      const importFailure = await page.locator('#splashMessage').textContent();
-      assert(!importFailure.startsWith('Import failed:'), importFailure);
-      if (save.location.kind === 'planet' && save.xenobiology.activeSiteId) {
-        await page.waitForFunction(
-          () => {
-            const canvas = document.querySelector('#gameCanvasOrbit');
-            const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-            let lit = 0;
-            for (let index = 0; index < pixels.length; index += 4)
-              if (pixels[index + 3] > 0 && pixels[index] + pixels[index + 1] + pixels[index + 2] > 60) lit++;
-            return lit > 20;
-          },
-          undefined,
-          { timeout: 15000 }
-        );
-        // Surface generation is asynchronous; the sprite canvas can still hold stale pixels from the previous save.
-        await page.waitForFunction(
-          () => {
-            const canvas = document.querySelector('#gameCanvas');
-            const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-            let lit = 0;
-            for (let index = 0; index < data.length; index += 4)
-              if (data[index] + data[index + 1] + data[index + 2] > 60) lit++;
-            return lit > canvas.width * canvas.height * 0.1;
-          },
-          undefined,
-          { timeout: 30000 }
-        );
-      }
-      await page.waitForTimeout(500);
-    };
+    const load = await createBrowserSaveImporter(page);
     /** Sends a complete physical key press with enough time for the game frame to consume it. */
     const press = async (key) => {
       await page.keyboard.press(key, { delay: 55 });
