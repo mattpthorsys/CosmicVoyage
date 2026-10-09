@@ -28,6 +28,9 @@ async function main() {
       const { SystemDataGenerator } = await import('/src/generation/system_data_generator.ts');
       const { SolarSystem } = await import('/src/entities/solar_system.ts');
       const { Game } = await import('/src/core/game.ts');
+      const { StarbaseCommerceService } = await import('/src/core/starbase_commerce.ts');
+      const { CargoSystem } = await import('/src/systems/cargo_systems.ts');
+      const { createHeavyHaulSnapshot } = await import('/src/core/heavy_haul_types.ts');
       const { getStationSections } = await import('/src/core/starbase_ui.ts');
       const { SAVE_GAME_VERSION } = await import('/src/core/save_game.ts');
       const { createXenobiologySnapshot } = await import('/src/entities/biology/biology_types.ts');
@@ -42,8 +45,8 @@ async function main() {
       player.resources.credits = 30000;
       const yard = Object.assign(Object.create(Game.prototype), {
         player,
+        _starbaseCommerce: new StarbaseCommerceService(player, new CargoSystem(), prng.seed),
         stateManager: { currentStarbase: system.starbase, currentSystem: system },
-        getTradeDepotManifest: () => [],
       });
       return {
         x,
@@ -61,6 +64,7 @@ async function main() {
           savedAt: new Date().toISOString(),
           seed,
           gameClockElapsedSeconds: 100,
+          bulkAdvanceSeconds: 0,
           player: {
             position: player.position,
             render: player.render,
@@ -79,6 +83,9 @@ async function main() {
             starbaseName: system.starbase.name,
           },
           systemOrbit: null,
+          systemOrbitHistory: [],
+          heavyHaul: createHeavyHaulSnapshot(),
+          infrastructure: [],
           planetMutations: [],
           acceptedMissionIds: [],
           readyMissionIds: [],

@@ -30,6 +30,7 @@ async function main() {
       const { SolarSystem } = await import('/src/entities/solar_system.ts');
       const { prepareBiosphere } = await import('/src/entities/biology/biosphere_generator.ts');
       const { createXenobiologySnapshot } = await import('/src/entities/biology/biology_types.ts');
+      const { createHeavyHaulSnapshot } = await import('/src/core/heavy_haul_types.ts');
       const { SAVE_GAME_VERSION, getSystemPlanetPaths } = await import('/src/core/save_game.ts');
       const seed = 'xenobiology-browser-v1',
         prng = new PRNG(seed);
@@ -59,6 +60,7 @@ async function main() {
           savedAt: new Date().toISOString(),
           seed,
           gameClockElapsedSeconds: 100,
+          bulkAdvanceSeconds: 0,
           player: {
             position: player.position,
             resources: player.resources,
@@ -77,6 +79,9 @@ async function main() {
             orbitReferencePath: bodyPath,
           },
           systemOrbit: null,
+          systemOrbitHistory: [],
+          heavyHaul: createHeavyHaulSnapshot(),
+          infrastructure: [],
           planetMutations: [],
           acceptedMissionIds: [],
           readyMissionIds: [],
@@ -129,6 +134,19 @@ async function main() {
           },
           undefined,
           { timeout: 15000 }
+        );
+        // Surface generation is asynchronous; the sprite canvas can still hold stale pixels from the previous save.
+        await page.waitForFunction(
+          () => {
+            const canvas = document.querySelector('#gameCanvas');
+            const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            let lit = 0;
+            for (let index = 0; index < data.length; index += 4)
+              if (data[index] + data[index + 1] + data[index + 2] > 60) lit++;
+            return lit > canvas.width * canvas.height * 0.1;
+          },
+          undefined,
+          { timeout: 30000 }
         );
       }
       await page.waitForTimeout(500);
@@ -1210,6 +1228,8 @@ async function main() {
       const { resolveMissionNavigation } = await import('/src/core/mission_navigation.ts');
       const { getStationSections } = await import('/src/core/starbase_ui.ts');
       const { Game } = await import('/src/core/game.ts');
+      const { StarbaseCommerceService } = await import('/src/core/starbase_commerce.ts');
+      const { CargoSystem } = await import('/src/systems/cargo_systems.ts');
       const prng = new PRNG(initial.save.seed),
         location = initial.save.location;
       const system = new SolarSystem(
@@ -1270,8 +1290,8 @@ async function main() {
       Object.assign(save, progress.createSnapshot());
       const yardModel = Object.assign(Object.create(Game.prototype), {
         player: save.player,
+        _starbaseCommerce: new StarbaseCommerceService(save.player, new CargoSystem(), prng.seed),
         stateManager: { currentStarbase: system.starbase, currentSystem: system },
-        getTradeDepotManifest: () => [],
       });
       return {
         save,

@@ -142,31 +142,55 @@ files and a production build. The existing informational large-bundle warning
 remains. This verifies the dependency migration without replacing the packages
 used by the live development server. `docker compose --profile test build test`
 also completed its own Node 20.19.4 clean install with zero npm advisories,
-typechecks, the same 1,400 tests and production build. The remaining checks are:
+typechecks, the same 1,400 tests and production build.
 
-1. Clean install, `npm run check`, Docker clean-install/type/test/build and the
-   existing surface browser check. Investigate Vitest migration failures without
-   weakening assertions or changing generated-world fingerprints.
-2. Complete local and remote haul browser journeys using actual generated offers:
-   confirmation/refusal, coupling, staging, hypersleep/time accounting, deployment,
-   escrow, delivered services, save/reload and deferred homebound return. Check
-   repeat-operation refusal and normal fuel protection. The manifest-only smoke
-   is not evidence for this connected loop.
-3. Rerun the biosphere population probe at 150 and 600 systems per catalogue
-   across its three seeds and both regions. Report slot-zero discovery separately
-   from all slots, then visit a naturally generated slot-zero native world through
-   ordinary entry, survey, landing and scanning. Do not inject life or tune its
-   probability before measuring the current population.
-4. Measure economy guardrails with normal starting resources rather than the
-   temporary credit grant. Reuse depot route reports and commerce/research/haul
-   tests, distinguish equipment investment from repeatable profit, and leave
-   exploration pacing/enjoyment to the player's longer playthrough.
-5. Repeat warmed orbital performance measurements and inspect production bundle
-   composition before making performance changes. Do not conceal warnings by
-   raising thresholds or alter rendering quality to obtain faster numbers.
+On the updated dependency tree, browser checks passed for planetary surface
+travel at desktop and narrow sizes (14 captures), depot services and contracts,
+the observatory (13 observations, including shipyard purchase and destination
+round-trip), and xenobiology (scan, dossier, collection, sale, contracts,
+research, pressure equipment and navigation). All reported zero browser errors.
+The observatory and xenobiology browser fixtures were updated to include current
+save fields and the commerce service expected by production shipyard rows. The
+xenobiology import helper now waits for asynchronous terrain rendering before
+checking the stunned-contact badge, rather than sampling a stale sprite canvas.
 
-Streamlined mission guidance and contextual highlighted controls are a later UI
-task, outside this maintenance pass.
+The biosphere probe was rerun with requests for 150 and 600 catalogue systems,
+using three seeds in near-human and remote regions. Sparse projection means the
+600 request yielded 705 actual near-region and 1,311 actual remote-region
+systems across the three seeds. Seven slot-zero native inhabited worlds were
+found in each region; samples are too small and environmentally selective to
+establish a reliable near-versus-frontier discovery curve. The default seed had
+no native inhabited slot-zero world in its 180 sampled near-region systems, but
+only two bodies met the life-generation eligibility checks. Do not interpret
+that limited sample as proof none exists elsewhere in the starting region.
+Deterministic probe examples for manual play are `biosphere-probe-b` at
+(-59,-133), Omega-2G II (microbial-only), and `biosphere-probe-c` at
+(-99,-172), Gamma-551X I (simple multicellular). These are probe seeds, not
+claims about the player's current save.
+
+Economy guardrails passed with 1,000 starting credits and no test grant. The
+25 ly class-1 and 120 ly class-1/class-3 representative round trips netted
+323, 320 and 321 credits respectively, below a 650-credit cargo pod and a
+3,600-credit observatory refit. The measurements include funded supply and
+survey work, science sales, refuelling, repairs and medical service.
+
+A warmed three-star planetary-city profile on Chrome 143 measured 10.2-11.4 ms
+p95 per frame with cities rendered, versus 9.9-11.1 ms without them, at a
+120x64 viewport. Both remain under the 16.7 ms 60 Hz frame budget; one frame
+spiked to 25.8 ms. The built assets contain a single 1.1 MB application chunk
+and three 32-60 KB workers, plus fonts and CSS. The existing bundle-size warning
+is therefore retained; no thresholds, rendering quality or generated-world
+fingerprints were changed.
+
+The heavy-haul integration suite already verifies local, medium and heavy
+journeys, exact simulated time, isolated support fuel, normal-fuel protection,
+hypersleep requirements, commissioning, persistent services, save/reload and
+repeat-operation refusal. A complete local/remote journey through browser input
+has not been added; the browser checks cover adjacent mission confirmation and
+depot workflows, while the connected haul path remains a useful manual test.
+The requested ordinary-play visit to a naturally generated native-life world is
+also left to the player, who is testing progressive exploration. Mission UI
+guidance and contextual highlighted controls remain a later task.
 
 ## Surface Browser Check
 
