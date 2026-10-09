@@ -122,6 +122,52 @@ A full unit-suite pass is not a rerun of every browser scenario, a population
 frequency measurement or evidence that long-session balance is enjoyable.
 Preserve dated historical reports and state exactly which checks a new run covers.
 
+## Maintenance Verification Queue
+
+Preparation on 2026-10-09 updates Vitest/UI to 4.1.11, Vite to 6.4.4,
+ESLint to 9.39.5 and typescript-eslint to 8.71.1. The combined typescript-eslint
+package already supplies the parser/plugin used by the flat configuration;
+redundant direct entries were removed. Compatible transitive security updates
+are in the lockfile. Node 20.19.4 and the locked runtime `rot-js` are unchanged.
+Vitest discovery is restricted to `src/tests`, with four maximum workers and
+without its removed `minWorkers` setting.
+
+The updated lockfile reports zero npm advisories, including development
+dependencies. A clean `npm ci` in an isolated copy installed 190 packages and
+reported zero vulnerabilities; the temporary npm 10.9.4 runner worked around
+the system npm 9.2 resolver's peer-resolution crash and did not replace global
+npm. On 2026-10-09, that isolated updated tree passed `npm run check`: function
+documentation, formatting, lint, both typechecks, all 1,400 tests across 182
+files and a production build. The existing informational large-bundle warning
+remains. This verifies the dependency migration without replacing the packages
+used by the live development server. `docker compose --profile test build test`
+also completed its own Node 20.19.4 clean install with zero npm advisories,
+typechecks, the same 1,400 tests and production build. The remaining checks are:
+
+1. Clean install, `npm run check`, Docker clean-install/type/test/build and the
+   existing surface browser check. Investigate Vitest migration failures without
+   weakening assertions or changing generated-world fingerprints.
+2. Complete local and remote haul browser journeys using actual generated offers:
+   confirmation/refusal, coupling, staging, hypersleep/time accounting, deployment,
+   escrow, delivered services, save/reload and deferred homebound return. Check
+   repeat-operation refusal and normal fuel protection. The manifest-only smoke
+   is not evidence for this connected loop.
+3. Rerun the biosphere population probe at 150 and 600 systems per catalogue
+   across its three seeds and both regions. Report slot-zero discovery separately
+   from all slots, then visit a naturally generated slot-zero native world through
+   ordinary entry, survey, landing and scanning. Do not inject life or tune its
+   probability before measuring the current population.
+4. Measure economy guardrails with normal starting resources rather than the
+   temporary credit grant. Reuse depot route reports and commerce/research/haul
+   tests, distinguish equipment investment from repeatable profit, and leave
+   exploration pacing/enjoyment to the player's longer playthrough.
+5. Repeat warmed orbital performance measurements and inspect production bundle
+   composition before making performance changes. Do not conceal warnings by
+   raising thresholds or alter rendering quality to obtain faster numbers.
+
+Streamlined mission guidance and contextual highlighted controls are a later UI
+task, outside this maintenance pass.
+
 ## Surface Browser Check
 
 Start the Vite development server, then run:

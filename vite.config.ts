@@ -29,9 +29,10 @@ export default defineConfig({
   },
 
   test: {
+    // Vitest 4 no longer excludes build/cache directories by default.
+    dir: './src/tests',
     // Large terrain fixtures otherwise compete across every advertised virtual CPU.
     maxWorkers: 4,
-    minWorkers: 1,
     environment: 'happy-dom', // Use happy-dom for simulating DOM
     globals: true, // Use Vitest globals (describe, it, expect, etc.)
     setupFiles: ['./src/tests/setup.ts'],
