@@ -23,6 +23,19 @@ npm run test:navigation
 npm run test:planetary
 npm run test:rendering
 npm run test:run
+npm run check
 ```
 
 The Vitest setup lowers game logging to errors during tests so generation-heavy suites do not bury failures in routine simulation output.
+
+Surface browser verification is separate from Vitest and `npm run check`:
+
+```bash
+npm run test:surface:browser
+```
+
+It requires a running Vite development server and optional Playwright/browser
+tooling. It checks the command menu, city scans, icon atlas, drawing-layer
+occlusion and desktop/narrow layouts. See the
+[testing guide](../../docs/ai-guide/testing.md#surface-browser-check) for setup,
+environment overrides, screenshots and the generated JSON report.

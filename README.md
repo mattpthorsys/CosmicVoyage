@@ -259,6 +259,12 @@ checks and multiple terminal sizes. Browser checks and orbital/map capture
 tools provide additional visual verification; their entry points and scenarios
 are documented in the feature guides and [orbital diagnostics](docs/orbit-surface-diagnostics.md).
 
+With Vite running and Playwright/browser tooling available, run
+`npm run test:surface:browser` to check surface command navigation, city scans
+and the Icon atlas at desktop and narrow widths. Setup, environment overrides,
+output paths and the scope of recorded verification are documented in the
+[testing guide](docs/ai-guide/testing.md).
+
 ## Development Notes
 
 - `src/config.ts` contains tuning values, key bindings, travel scales, terrain vehicle limits, and procedural generation constants.

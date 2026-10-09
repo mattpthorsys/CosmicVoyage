@@ -153,6 +153,9 @@ While the atlas is open, suppress foreground HUD text and lines on the overlay
 canvas so they cannot obscure the legend.
 Regional scans identify the settlement footprint at the reticle coordinate and
 prioritise its type, name and structural description in the bounded log.
+`npm run test:surface:browser` exercises the real surface command bar, city scans
+and atlas at desktop/narrow widths; see [testing.md](testing.md#surface-browser-check)
+for optional browser tooling and output paths.
 The optional settlement sector label also has reserved rows, so entering or
 leaving a mapped footprint never shifts the viewport or scanner bounds.
 
