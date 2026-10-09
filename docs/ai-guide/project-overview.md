@@ -29,10 +29,10 @@ The player moves through five principal locations:
   survey work.
 - `rot-js` as the only runtime dependency.
 
-Preferred runtime versions are pinned in `package.json`:
+The preferred Node runtime is pinned in `package.json` and `Dockerfile`:
 
-- Node.js 20.5.1
-- npm 9.8.0
+- Node.js 20.19.4
+- npm 9.8.0 or newer; npm is not pinned by Volta
 
 ## Product Priorities
 
@@ -64,7 +64,7 @@ Continue this direction. Do not move extracted business logic back into
 ## Important Repository Commands
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run lint
 npm run typecheck
@@ -73,5 +73,5 @@ npm run build
 npm run check
 ```
 
-`npm run check` is the normal completion gate. It runs lint, application and
-test type checking, all tests, and the production build.
+`npm run check` is the normal completion gate. It checks function documentation,
+formatting, lint, application and test types, all tests, and the production build.

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-ARG NODE_VERSION=20.5.1
+ARG NODE_VERSION=20.19.4
 
 FROM node:${NODE_VERSION}-bookworm-slim AS deps
 WORKDIR /app

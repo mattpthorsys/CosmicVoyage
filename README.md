@@ -155,10 +155,8 @@ style.
 - npm 9.8.0 or newer
 - A browser with Canvas 2D and Web Worker support
 
-The legacy Volta metadata in `package.json` and Docker build default still pin
-Node 20.5.1. That is below the current locked linter's Node 20.9 minimum; use a
-newer compatible runtime for the full local verification pipeline. The latest
-local checks used Node 20.19.4.
+Volta metadata in `package.json` and the Docker build default both pin Node
+20.19.4, the runtime used for the latest local checks. npm is not pinned by Volta.
 
 ## Setup
 
