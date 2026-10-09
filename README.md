@@ -1,6 +1,6 @@
 # Cosmic Voyage
 
-Cosmic Voyage is a browser-based TypeScript space exploration game with a sparse CGA terminal style. It is built around procedural astronomy, quiet instrument panels, and the feeling of travelling through a very large and mostly indifferent universe.
+Cosmic Voyage is a browser-based TypeScript space exploration game inspired by Starflight 1 and 2, with a sparse CGA terminal style. It is built around procedural astronomy, quiet instrument panels, and the feeling of travelling through a very large and mostly indifferent universe.
 
 The project is under active development. Systems are playable, but mechanics, balance, screens, and data models are still evolving.
 
@@ -10,14 +10,18 @@ You command a small fusion-powered vessel through several scales of space:
 
 - Interstellar travel on a one-light-year grid through a top-down deterministic Milky Way model with measured spiral-arm geometry, location-dependent stellar populations, clusters, nebulae, brown dwarfs, rare deep-space phenomena, free planetary-mass objects, and subtle overlay instrumentation.
 - Planetary system travel with generated stars, binaries/trinaries, planets, moons, starbases, orbital paths, target selection, approach assist, zoom, and bottom command menus.
-- Orbital operations around planets, including a rotating ASCII globe, moon selection, scan summary, landing-map cursor, and coordinate-based landing.
-- Planet surface travel using a terrain vehicle with fuel, cargo, mining, surface scan cursor, map view, icon legend, crew status, and return-to-ship navigation.
-- Xenobiological habitat expeditions with procedural related species, progressive scanning, stun/capture, specimen cargo, stasis upgrades and a shared-demand research exchange. See [the xenobiology guide](docs/xenobiology.md) for controls and an initial expedition.
-- Starbase operations with section menus, scrollable tables, cargo review, buy/sell/refuel services, notices, missions, shipyard, crew hiring, and training.
-- Remote automated depots with minimal stock, fuel, basic repair, and deliberately limited services beyond inhabited space.
-- Ship operations outside starbase/orbit, including cargo, crew, ship status, jettison prompts, and the ship-as-place compartment view.
+- Orbital operations around planets, including a rotating globe with multi-star illumination and atmospheric scattering, a brief scan summary, paused planetary dossier, moon selection, landing-map cursor, and coordinate-based landing.
+- Planet surface travel using a terrain vehicle with fuel, cargo, mining, surface scan cursor, map view, crew status, and return-to-ship navigation. Scans identify settlement structures at the reticle; the coloured Icon atlas explains city, terrain, rover and creature markers.
+- Decorative colony cities: urban districts, sealed habitats and industrial sites share locations between orbital night lights, landing maps and surface travel. These are visual settlements, not visitable city interiors. See [the planetary city guide](docs/planetary-cities.md).
+- Xenobiological habitat expeditions with related procedural species, progressive observation/analysis, variable-power stun weapons, sampling, live capture, stasis upgrades and a shared-demand research exchange. Worlds can support microbial-only communities or more complex life; managed colony biospheres provide a familiar first expedition. See [the xenobiology guide](docs/xenobiology.md) and [microbial worlds](docs/xenobiology-microbial-worlds.md).
+- Mission and science journals with destination coordinates, habitat landing shortcuts, acquired dossiers, matching-species highlights and claimable-contract status.
+- A purchasable observatory for nearby-star catalogues, combined biosignature/technosignature/host filters, deliberate spectral observations and navigation marks. Remote signals are evidence, not automatic confirmation of life. See [the observatory guide](docs/observatory.md).
+- Starbase operations with section menus, scrollable tables, manual buy/sell and auto-trade, specimen sales, refuelling, notices, contracts, shipyard equipment, crew hiring and training. Staffed shipyards provide itemised [repair quotes](docs/shipyard-repairs.md).
+- Heavy-haul contracts with external tow mass, drive/coupler requirements, contractor support fuel, crew hypersleep, instant calendar advancement, persistent buoy/depot deployment and optional homebound travel. See [the heavy-haul guide](docs/heavy-haul-gameplay.md).
+- Uncrewed frontier depots with finite-stock repairs, reactor loading, robotic medical care, bounded resource extraction, supply/survey contracts, astrometric exchange and nearby broadcasts. They do not offer full staffed-port services. See [the automated depot guide](docs/automated-depots.md).
+- Ship operations for cargo, crew, ship status, jettison prompts, mission/science access, observatory, communications, haul manifests, deferred homebound travel and the ship-as-place compartment view.
 
-The game favours deterministic procedural generation. Given the same seed and coordinates, stars, systems, planet properties, surfaces, resources, starbases, and mission boards should remain stable rather than changing with scan or travel order.
+The game favours deterministic procedural generation. Given the same seed and coordinates, stars, systems, planet properties, surfaces, resources and settlement layouts should remain stable rather than changing with scan or travel order. Market stocks, encounters, contracts, deployed infrastructure and scientific records are mutable campaign progress and are saved separately.
 
 ## Scientific Simulation
 
@@ -46,18 +50,33 @@ Common controls:
 - `Enter` / `Space`: select, confirm, or perform the recommended/current action.
 - `Esc`: cancel menus, popups, targeting, orbit, or command movement where applicable.
 - `Tab`: recommended action / cycle target depending on context.
+- `Shift`: fine travel control; `Ctrl`: boosted hyperspace drift.
 - `?`: help reference.
 - `o`: ship operations.
+- `j`: mission journal, objectives, destination coordinates and claimable status.
+- `x`: science log, acquired species dossiers and recorded habitats.
+- `f`: observatory; detailed spectroscopy requires an installed Observatory Suite.
+- `h`: communications and retained depot reports.
 - `n`: navigation target menu.
 - `s`: scan or observe current space contact.
 - `v`: surface scan.
 - `m`: mine on the surface.
 - `l`: orbit, dock, launch, or depart where context allows.
 - `a`: approach selected target automatically.
+- `Backspace`: leave a system once sufficiently far from its stars.
 - `=` / `-`: zoom system view.
 - `g`: open the top-down Galaxy map; arrows pan, `+/-` zoom, and `Home` recentres.
 - `F3`: performance profiler.
 - `F10`: pause and open the save/game menu.
+
+In orbit, `d` opens the paused planetary dossier, `u` opens the settlement
+directory, and `b` cycles biological habitat landing sites. Dossiers use
+Up/Down and Page Up/Page Down to scroll; Escape returns to the previous view.
+In a habitat, `d` instead opens the selected organism's dossier and `i` opens
+rover cargo. Field controls are detailed in the xenobiology guide.
+
+Animated terminal readouts write out rapidly with a cursor. A first keypress
+during the reveal finishes the text without also selecting or confirming an action.
 
 For playtesting, hold `Shift` and press `K`, `Y`, then `R` (within three seconds
 between letters) to add 10,000 credits. Repeat for additional funds. It works
@@ -66,9 +85,18 @@ menu. Added credits are saved normally; the letters do not fire or refuel.
 
 Travel command strips:
 
-- Interstellar: Move, Scan, Operations, Observe, with a green Enter System button when available.
-- Planetary: Move, Scan, Operations, Observe, Targets, with a green Orbit/Dock/Leave button when available.
-- Surface: Map, Move, Cargo, Mine, Scan, Icon, Life, with a green Embark button only when parked at the ship. `B` selects biological habitats in orbit and investigates nearby habitats with a deployed rover.
+- Interstellar: Move, Scan, Operations, Observatory, Comms, Observe, Missions and Science log, with a green Enter System button when available.
+- Planetary: Move, Scan, Operations, Observe, Targets, Comms, Missions and Science log, with a green Orbit/Dock/Leave button when available.
+- Surface rover: Map, Move, Cargo, Operations, Mine, Scan, Icon, Comms, Life, Missions and Science log. Embark appears at the parked ship; Repair rover appears there when needed. `B` investigates nearby habitats with a deployed rover.
+
+The blue command bar is the single surface action menu. When the rover is
+stopped, arrows select enabled actions and Enter activates the highlight.
+Choose Move to drive; Escape stops driving. Icon opens a scrollable atlas:
+Up/Down inspect entries, Page Up/Page Down page, and Escape closes it.
+
+Mission acceptance uses a paused Yes/No confirmation. Heavy-haul arrival and
+delivery receipts stay visible until acknowledged. Long voyages advance the
+in-game calendar without requiring real-time waiting.
 
 ## Saving Progress
 
@@ -103,12 +131,15 @@ The visual style is documented in [STYLE_GUIDE.md](STYLE_GUIDE.md). In short:
 Key folders:
 
 - `src/core`: game loop, state transitions, input handling, command menus, ship/crew/orbit/starbase UI models, missions, and high-level gameplay orchestration.
-- `src/entities`: generated stars, planets, systems, starbases, planetary physics, atmosphere, temperature, resources, and surface generation.
+- `src/entities`: generated stars, planets, systems, starbases, planetary physics, atmosphere, temperature, resources, settlements, biology and surface generation.
 - `src/generation`: deterministic PRNG/noise, Milky Way structure, stellar populations, and system data generation.
 - `src/rendering`: canvas grid renderer, scene renderer, overlays, nebulae, starfields, status bars, and command strip rendering.
-- `src/systems`: cargo, mining, and movement logic.
+- `src/systems`: cargo, mining, movement, habitat encounters and biological specimen handling.
+- `src/constants`: focused physical/visual constants and shared city/rover artwork.
 - `src/tests`: Vitest suites grouped by gameplay domain.
 - `src/assets/fonts`: CGA and DOS-style bitmap fonts used by the renderer.
+- `scripts` / `tools`: browser checks, visual captures, profiling and diagnostic previews.
+- `docs`: gameplay guides, scientific audits, implementation plans and contributor guidance.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for a chart-style overview of how the code works.
 
@@ -120,16 +151,22 @@ style.
 
 ## Requirements
 
-- Node.js 20.5.1 or compatible
-- npm 9.8.0 or compatible
+- Node.js 20.9 or newer on the 20.x line, or a compatible 22+ release
+- npm 9.8.0 or newer
+- A browser with Canvas 2D and Web Worker support
 
-The repository uses Volta metadata in `package.json` to pin the preferred Node version.
+The legacy Volta metadata in `package.json` and Docker build default still pin
+Node 20.5.1. That is below the current locked linter's Node 20.9 minimum; use a
+newer compatible runtime for the full local verification pipeline. The latest
+local checks used Node 20.19.4.
 
 ## Setup
 
 ```bash
-npm install
+npm ci
 ```
+
+This installs the versions recorded in `package-lock.json`.
 
 ## Run
 
@@ -151,7 +188,8 @@ docker compose up dev
 
 Open `http://localhost:5173`.
 
-Run the same verification pipeline used by the Docker test image:
+Build the test image, which runs type checks, the full Vitest suite and the
+production build:
 
 ```bash
 docker compose --profile test build test
@@ -165,7 +203,10 @@ docker compose --profile prod up --build app
 
 Open `http://localhost:8080`.
 
-The Docker setup is intentionally limited to packaging and repeatable execution. Gameplay generation still runs in the browser; future worker or WASM migration should keep deterministic inputs and outputs stable.
+The Docker setup is limited to packaging and repeatable execution. Procedural
+generation runs in the browser, with workers for bounded hyperspace surveys,
+nebula preparation and surface generation. The Docker test image does not run
+the additional documentation, formatting and lint checks in `npm run check`.
 
 ## Build
 
@@ -180,6 +221,16 @@ npm run preview
 ```
 
 ## Tests
+
+Run the complete verification pipeline:
+
+```bash
+npm run check
+```
+
+This checks function documentation, formatting, lint, application and test
+types, the full Vitest suite and the production build. Vite's existing
+large-bundle advisory is nonfatal.
 
 Run the full suite:
 
@@ -204,17 +255,23 @@ npm run test:rendering
 npm run test:utils
 ```
 
-The test grouping is described in [src/tests/README.md](src/tests/README.md). Rendering tests include visual-signature snapshots for important ASCII screens.
+The test grouping is described in [src/tests/README.md](src/tests/README.md).
+Rendering tests include deterministic visual signatures, drawing/layering
+checks and multiple terminal sizes. Browser checks and orbital/map capture
+tools provide additional visual verification; their entry points and scenarios
+are documented in the feature guides and [orbital diagnostics](docs/orbit-surface-diagnostics.md).
 
 ## Development Notes
 
 - `src/config.ts` contains tuning values, key bindings, travel scales, terrain vehicle limits, and procedural generation constants.
-- `src/constants.ts` contains glyphs, planet type palettes, atmosphere/resource metadata, and shared astronomical constants.
+- `src/constants.ts` contains the broad astronomy, atmosphere, planet and goods catalogues; `src/constants/` holds focused physical/visual constants and shared surface artwork.
 - `GameStateManager` owns mode transitions between hyperspace, system, orbit, planet, and starbase.
 - `Game` coordinates the loop, current UI mode, contextual actions, command bars, popups, surface vehicle state, starbase rows, and renderer calls.
+- Focused controllers and services own observatory evidence, mission/science records, biology, towing, depot services, infrastructure persistence and reusable terminal interactions; add new rules there rather than growing `Game`.
 - `SystemDataGenerator` keeps interstellar generation deterministic and caches system/contact properties.
 - `ScreenBuffer` stages character cells and supports sub-cell scaled glyphs for high-detail orbital and map views.
 - `SceneRenderer` draws the major game screens; `RendererFacade` connects renderer updates to game events and DOM status/command bars.
+- Thick CGA text is used for headings and keys; thin terminal text is used for descriptions, dossiers and telemetry. Renderers consume prepared models and must not reroll world data.
 
 ## Status
 
