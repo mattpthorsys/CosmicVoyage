@@ -77,6 +77,33 @@ function createShipMenuHarness(state: string = 'hyperspace'): any {
 }
 
 describe('ship menu', () => {
+  it('only advertises collection at the issuing station and skips Ops headings', () => {
+    const game = createShipMenuHarness('starbase');
+    const station = { id: 'pier:a', name: 'A Port' };
+    game.stateManager.currentStarbase = station;
+    const job = {
+      id: 'survey',
+      type: 'survey',
+      originStarbaseId: 'pier:b',
+      originStarbaseName: 'B Port',
+      rewardCredits: 400,
+      objectives: [],
+    };
+    game.missionProgress.restoreSnapshot({
+      activeMissions: { survey: job },
+      acceptedMissionIds: ['survey'],
+      readyMissionIds: ['survey'],
+      completedMissionIds: [],
+      missionObjectiveProgress: {},
+    });
+    expect(game.getSectionStatus('missions')).toContain('elsewhere');
+    game.stateManager.currentStarbase = { id: 'pier:b', name: 'B Port' };
+    expect(game.getSectionStatus('missions')).toBe('1 CLAIMABLE HERE');
+    game.stateManager.state = 'system';
+    const model = game.createShipMenuModel();
+    expect(model.rows[model.selectedIndex].id).toBe('missions');
+    expect(model.rows[0].skipSelection).toBe(true);
+  });
   it('retains issuer navigation after automatic return without charging fuel or advancing time again', () => {
     const game = createShipMenuHarness();
     const address = { worldX: 0, worldY: 0, systemSlot: 0 };

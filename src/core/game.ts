@@ -5098,14 +5098,9 @@ export class Game {
     const entries = this.getMissionJournalEntries();
     const tracked = entries.findIndex((entry) => entry.tracked);
     if (tracked >= 0) this.missionJournal.selection = tracked;
-    const entry = this.missionJournal.selected(entries);
-    if (entry) {
-      const sites = getMissionLandingObjectiveIndices(entry.mission);
-      this.missionJournal.destinationIndex = Math.max(
-        0,
-        sites.findIndex((i) => !entry.completedObjectiveIds?.includes(entry.mission.objectives[i].id))
-      );
-    }
+    this.missionJournal.selectUnfinishedSite(this.missionJournal.selected(entries));
+    this.missionJournal.listOpen = entries.length > 1;
+    if (this.missionJournal.listOpen) this.missionJournal.reveal.complete();
     this.interfaceMode.open('mission-journal');
     this.forceFullRender = true;
   }
@@ -8282,7 +8277,21 @@ export class Game {
             detailTone: 'cyan',
           });
         }
-        return rows;
+        const groups = [
+          ['SURFACE', 'rover', 'launch'],
+          ['NAVIGATION', 'missions', 'observatory', 'haul-manifest', 'homebound'],
+          ['SHIP', 'cargo', 'status', 'deck'],
+          ['PERSONNEL', 'crew', 'stations'],
+          ['INFORMATION', 'communications', 'science', 'log'],
+        ];
+        return groups.flatMap(([label, ...ids]): TextTableRow[] => {
+          const members = ids.flatMap((id) => rows.filter((row) => row.id === id));
+          if (!members.length) return [];
+          return [
+            { id: 'group:' + label, cells: [label, ''], tone: 'bright', skipSelection: true },
+            ...members,
+          ];
+        });
     }
   }
 
@@ -9621,6 +9630,7 @@ export class Game {
       return [
         'mission-journal',
         this.missionJournal.selection,
+        this.missionJournal.listOpen,
         this.missionJournal.destinationIndex,
         this.missionJournal.viewOffset,
         this.missionJournal.notice,
@@ -10204,6 +10214,15 @@ export class Game {
       };
     if (this.interfaceMode.is('mission-journal')) {
       const selected = this.missionJournal.selected(this.getMissionJournalEntries());
+      if (this.missionJournal.listOpen && selected) {
+        const list = menuCommands('mission journal', 'Details', false);
+        list.buttons.splice(
+          -1,
+          0,
+          commandButton('track', selected.tracked ? 'Untrack' : 'Track', 'TRADE', { key: 'T' })
+        );
+        return list;
+      }
       return {
         context: 'mission journal',
         targetName: selected?.mission.title,
@@ -10908,7 +10927,17 @@ export class Game {
     }
     const market = this.getTradeDepotManifest(starbase);
     if (this.starbaseMode.sectionId === 'overview') {
-      this.starbaseMode.sectionId = (row.id as StarbaseSectionId) || 'buy';
+      if (row.id === 'overview:repairs') {
+        this.openShipRepairConsole();
+        return;
+      }
+      this.starbaseMode.openSection(row.id as StarbaseSectionId);
+      if (row.id === 'missions') {
+        const jobs = this.getStarbaseRows(starbase, 'missions');
+        const ready = this.getReadyHere(starbase);
+        const index = jobs.findIndex((item) => ready.some((mission) => mission.id === item.id));
+        if (index >= 0) this.starbaseMode.selectionBySection.missions = index;
+      }
       return;
     }
     if (this.starbaseMode.sectionId === 'buy') {
@@ -11419,6 +11448,12 @@ export class Game {
     const market = this.getTradeDepotManifest(starbase);
     switch (sectionId) {
       case 'overview':
+        const ready = this.getReadyHere(starbase);
+        const claims = ready.reduce((sum, job) => sum + job.rewardCredits, 0);
+        const repairs = createRepairQuotes(this.player, starbase.capabilities?.repairs === 'basic');
+        const fuel = Math.floor(
+          (100 * this.player.resources.fuel) / Math.max(1, this.player.resources.maxFuel)
+        );
         const serviceRows: StarbaseTableRow[] = starbase.serviceNotice
           ? [
               {
@@ -11433,12 +11468,44 @@ export class Game {
           : [];
         return [
           ...serviceRows,
+          ...(repairs.length > 1
+            ? [
+                {
+                  id: 'overview:repairs',
+                  cells: [
+                    'Repairs',
+                    starbase.kind === 'automated-depot'
+                      ? 'Check supplies'
+                      : `${repairs.length - 1} damaged / ${repairs[0].cost} Cr`,
+                  ],
+                  detail: 'Review individual repair orders before authorising work.',
+                  tone: 'amber' as const,
+                },
+              ]
+            : []),
           ...getStationSections(starbase)
             .filter((section) => section.id !== 'overview')
+            .sort(
+              (a, b) =>
+                Number(b.id === 'missions') - Number(a.id === 'missions') ||
+                Number(b.id === 'services') - Number(a.id === 'services')
+            )
             .map((section) => ({
               id: section.id,
-              cells: [section.label, this.getSectionStatus(section.id)],
-              detail: `${this.getSectionSummary(section.id)} Enter opens ${section.label}.`,
+              cells: [
+                section.label,
+                section.id === 'services' ? `Fuel ${fuel}% / logistics` : this.getSectionStatus(section.id),
+              ],
+              detail:
+                section.id === 'missions' && ready.length
+                  ? `${claims.toLocaleString()} Cr in local fees. Enter reviews the first claim.`
+                  : `${this.getSectionSummary(section.id)} Enter opens ${section.label}.`,
+              tone:
+                section.id === 'missions' && ready.length
+                  ? ('match' as const)
+                  : section.id === 'services' && fuel < 20
+                    ? ('amber' as const)
+                    : ('cyan' as const),
             })),
         ];
       case 'cargo':
@@ -11925,6 +11992,14 @@ export class Game {
     });
   }
 
+  /** A claim is local only if this station actually issued the accepted contract. */
+  private getReadyHere(starbase: Starbase): StarbaseMission[] {
+    const specimens = this.ownedSpecimens;
+    return this.missionProgress
+      .getStationMissions(starbase.name, starbase.id)
+      .filter((mission) => this.missionProgress.getStatus(mission, specimens) === 'READY');
+  }
+
   /** Returns section status. */
   private getSectionStatus(sectionId: StarbaseSectionId): string {
     if (sectionId === 'sell')
@@ -11934,8 +12009,11 @@ export class Game {
         : 'No cargo';
     if (sectionId === 'missions') {
       const active = this.missionProgress.getActiveCount();
-      const ready = this.missionProgress.getReadyCount(this.ownedSpecimens);
-      if (ready > 0) return `${ready} Ready`;
+      const station = this.stateManager.currentStarbase;
+      const here = station ? this.getReadyHere(station).length : 0;
+      if (here) return `${here} CLAIMABLE HERE`;
+      const elsewhere = this.missionProgress.getReadyCount(this.ownedSpecimens);
+      if (elsewhere) return `${elsewhere} due elsewhere`;
       return active > 0 ? `${active} Active` : 'Available';
     }
     if (sectionId === 'crew') {
@@ -11956,7 +12034,7 @@ export class Game {
       research: 'Submit xenobiological data and sealed specimens.',
       services: 'Repair and refuel; robotic medical care at automated depots.',
       notices: 'Read local port bulletins.',
-      missions: 'Accept local scan and charting contracts.',
+      missions: 'Review contracts, accept jobs and claim local payments.',
       shipyard: 'Drive refits, tow couplers, crew hypersleep, cargo pods, and defensive fittings.',
       crew: 'Hire crew and assign training points.',
     };

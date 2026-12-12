@@ -219,6 +219,9 @@ describe('mission terminal', () => {
     journal.reveal.complete();
     model = journal.createModel(entries, 100, 24, true);
     expect(journal.input(input('ENTER_SYSTEM'), entries, model)).toBe('landing');
+    expect(journal.input(input('QUIT'), entries, model)).toBeUndefined();
+    expect(journal.listOpen).toBe(true);
+    expect(journal.createModel(entries, 100, 24, true).rows).toHaveLength(2);
     expect(journal.input(input('QUIT'), entries, model)).toBe('close');
     expect(journal.input(input('MISSION_JOURNAL'), entries, model)).toBe('close');
   });

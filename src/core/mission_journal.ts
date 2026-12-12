@@ -11,6 +11,7 @@ import { BEHAVIOUR_OBSERVATION_LABELS } from '../entities/biology/behaviour_obse
 import type { ActiveTowRecord } from './heavy_haul_types';
 import {
   clampIndex,
+  moveSelection,
   getDashboardVisibleRows,
   wrapDashboardLines,
   type TextDashboardLine,
@@ -34,6 +35,8 @@ export type MissionJournalReturn = 'none' | 'ship-menu' | 'rover-cargo' | 'xenob
 
 /** Owns a read-only, paused mission terminal independently of travel and station selection. */
 export class MissionJournal {
+  listOpen = false;
+  private listOffset = 0;
   returnTo: MissionJournalReturn = 'none';
   selection = 0;
   viewOffset = 0;
@@ -43,6 +46,8 @@ export class MissionJournal {
 
   /** Starts at the last inspected contract while resetting its terminal page. */
   open(returnTo: MissionJournalReturn): void {
+    this.listOpen = false;
+    this.listOffset = 0;
     this.returnTo = returnTo;
     this.viewOffset = 0;
     this.destinationIndex = 0;
@@ -73,8 +78,50 @@ export class MissionJournal {
       this.reveal.complete();
       return;
     }
-    if (input.wasActionJustPressed('QUIT') || input.wasActionJustPressed('MISSION_JOURNAL')) return 'close';
+    if (input.wasActionJustPressed('MISSION_JOURNAL')) return 'close';
+    if (input.wasActionJustPressed('QUIT')) {
+      if (!this.listOpen && entries.length > 1) {
+        this.listOpen = true;
+        this.notice = '';
+        return;
+      }
+      return 'close';
+    }
     if (entries.length && input.wasActionJustPressed('TRADE')) return 'track';
+    if (this.listOpen) {
+      if (input.wasActionJustPressed('ENTER_SYSTEM') || input.wasActionJustPressed('PRIMARY_ACTION')) {
+        this.listOpen = false;
+        this.viewOffset = 0;
+        this.notice = '';
+        this.reveal.start();
+        return;
+      }
+      const delta = input.wasActionJustPressed('PAGE_UP')
+        ? -model.visibleRowCount
+        : input.wasActionJustPressed('PAGE_DOWN')
+          ? model.visibleRowCount
+          : input.wasActionJustPressed('MOVE_UP') || input.wasActionJustPressed('MOVE_LEFT')
+            ? -1
+            : input.wasActionJustPressed('MOVE_DOWN') ||
+                input.wasActionJustPressed('MOVE_RIGHT') ||
+                input.wasActionJustPressed('CYCLE_TARGET')
+              ? 1
+              : 0;
+      if (delta) {
+        const viewport = moveSelection(
+          this.selection,
+          delta,
+          entries.length,
+          model.visibleRowCount,
+          this.listOffset
+        );
+        this.selection = viewport.selectedIndex;
+        this.listOffset = viewport.viewOffset;
+        this.selectUnfinishedSite(entries[this.selection]);
+        this.notice = '';
+      }
+      return;
+    }
     if (
       entries.length &&
       (input.wasActionJustPressed('ENTER_SYSTEM') || input.wasActionJustPressed('PRIMARY_ACTION'))
@@ -98,7 +145,7 @@ export class MissionJournal {
     if (cycle && entries.length) {
       this.selection = (this.selection + cycle + entries.length) % entries.length;
       this.viewOffset = 0;
-      this.destinationIndex = 0;
+      this.selectUnfinishedSite(entries[this.selection]);
       this.notice = '';
       this.reveal.complete();
       return;
@@ -118,6 +165,83 @@ export class MissionJournal {
     );
   }
 
+  /** Start at the first outstanding habitat, including shared sites with a second required specimen. */
+  selectUnfinishedSite(entry?: MissionJournalEntry): void {
+    this.destinationIndex = 0;
+    if (!entry) return;
+    const site = entry.mission.objectives.find(
+      (o) => o.location?.surface && !entry.completedObjectiveIds?.includes(o.id)
+    )?.location?.surface;
+    this.destinationIndex = Math.max(
+      0,
+      getMissionLandingObjectiveIndices(entry.mission).findIndex(
+        (i) => entry.mission.objectives[i].location?.surface?.siteId === site?.siteId
+      )
+    );
+  }
+
+  /** Keep the issuer, remaining stop and payment visible together. */
+  private listModel(entries: readonly MissionJournalEntry[], rows: number): TextModalTableModel {
+    const visibleRowCount = Math.max(1, Math.min(entries.length, rows - 16));
+    this.listOffset = moveSelection(
+      this.selection,
+      0,
+      entries.length,
+      visibleRowCount,
+      this.listOffset
+    ).viewOffset;
+    return {
+      title: 'MISSION JOURNAL',
+      subtitle: 'ACTIVE CONTRACTS / * TRACKED',
+      columns: ['CONTRACT', 'DESTINATION', 'STATUS', 'PAY'],
+      widths: [30, 22, 13, 10],
+      rows: entries.map((entry) => {
+        const { mission, completedObjectiveIds, haulStage, status } = entry;
+        const objective = mission.objectives.find((item) => !completedObjectiveIds?.includes(item.id));
+        const destination =
+          status === 'READY'
+            ? mission.originStarbaseName
+            : objective?.kind === 'haul'
+              ? haulStage === 'awaiting-pickup'
+                ? objective.pickup.systemName
+                : objective.destination.systemName
+              : (objective?.location?.bodyName ?? mission.systemName);
+        const stage =
+          haulStage === 'arrived'
+            ? 'DEPLOY'
+            : haulStage === 'attached'
+              ? 'IN TOW'
+              : haulStage === 'awaiting-pickup'
+                ? 'PICKUP'
+                : status === 'READY'
+                  ? 'CLAIMABLE'
+                  : `${entry.completed}/${entry.total} ACTIVE`;
+        return {
+          id: mission.id,
+          cells: [
+            (entry.tracked ? '* ' : '  ') + mission.title,
+            destination,
+            stage,
+            mission.rewardCredits.toLocaleString() + ' Cr',
+          ],
+          detail:
+            entry.nextStep ?? `${mission.title} / ${stage} / ${destination} / ${mission.originStarbaseName}`,
+          cellTones: [
+            entry.tracked ? 'match' : 'bright',
+            'cyan',
+            status === 'READY' ? 'amber' : 'green',
+            'amber',
+          ],
+        };
+      }),
+      selectedIndex: this.selection,
+      viewOffset: this.listOffset,
+      visibleRowCount,
+      detailLineCount: 2,
+      footer: ['Enter details  T track  Esc back'],
+    };
+  }
+
   /** Builds colour-coded destination, objective and delivery details that wrap instead of truncating. */
   createModel(
     entries: readonly MissionJournalEntry[],
@@ -126,6 +250,7 @@ export class MissionJournal {
     canSelectLanding: boolean
   ): TextModalTableModel {
     const entry = this.selected(entries);
+    if (this.listOpen && entry) return this.listModel(entries, rows);
     const lines: TextDashboardLine[] = [];
     /** Adds one semantic terminal row; wrapping preserves its colour and weight. */
     const line = (text: string, tone: TextTone = 'bright', heading = false): void => {

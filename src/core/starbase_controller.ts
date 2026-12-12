@@ -70,10 +70,10 @@ export class StarbaseController {
     this.alert = '';
   }
 
-  /** Returns whether cel panel is allowed. */
+  /** Escape always backs out to the station overview, never to space. */
   cancelPanel(): void {
     this.sectionId = 'overview';
-    this.alert = 'Cancelled current panel.';
+    this.alert = 'Docked / L to depart.';
   }
 
   /** Opens section. */

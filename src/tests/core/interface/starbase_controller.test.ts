@@ -38,7 +38,7 @@ describe('StarbaseController', () => {
     controller.cancelPanel();
 
     expect(controller.sectionId).toBe('overview');
-    expect(controller.alert).toBe('Cancelled current panel.');
+    expect(controller.alert).toBe('Docked / L to depart.');
   });
 
   it('builds a clamped starbase screen model from supplied rows', () => {

@@ -1265,6 +1265,10 @@ export class SceneRenderer {
     const cols = this.screenBuffer.getCols();
     const rows = this.screenBuffer.getRows();
     this.drawingContext.drawBox(0, 0, cols, rows, CONFIG.STARBASE_COLOUR, CONFIG.DEFAULT_BG_COLOUR, ' ');
+    if (cols < 54 || rows < 24) {
+      this.drawCompactTable(model, model);
+      return;
+    }
     const maxPanelWidth = Math.max(48, cols - 4);
     const tableLayout = this.resolveTextTableLayout(model, maxPanelWidth - 9);
     const renderModel = { ...model, widths: tableLayout.model.widths };
@@ -1369,12 +1373,15 @@ export class SceneRenderer {
   drawTextModalTable(model: TextModalTableModel): void {
     const cols = this.screenBuffer.getCols();
     const rows = this.screenBuffer.getRows();
-    if (cols < 22 || rows < 16) return;
+    if (cols < 16 || rows < 12) return;
     if (model.dashboard) {
       this.drawTextDashboard(model);
       return;
     }
-    if (cols < 42) return;
+    if (cols < 42 || rows < 19) {
+      this.drawCompactTable(model);
+      return;
+    }
 
     const detailRows = this.getTextTableDetailLineCount(model);
     const tableLayout = this.resolveTextTableLayout(model, cols - 12);
@@ -1382,6 +1389,7 @@ export class SceneRenderer {
     const tableWidth = Math.max(34, tableLayout.tableWidth);
     const footerRows = model.footer?.length ?? 0;
     const visibleRows = Math.max(1, Math.min(model.visibleRowCount, rows - 12 - footerRows - detailRows));
+    renderModel.viewOffset = Math.max(model.viewOffset, model.selectedIndex - visibleRows + 1);
     const panelWidth = Math.min(cols - 4, tableWidth + 8);
     const panelHeight = Math.min(rows - 4, visibleRows + footerRows + 10 + detailRows);
     const panelX = Math.floor((cols - panelWidth) / 2);
@@ -1438,6 +1446,59 @@ export class SceneRenderer {
         CONFIG.DEFAULT_BG_COLOUR
       );
     });
+  }
+
+  /** Narrow consoles use one identifying column and a wrapped selection readout instead of dropping the entire menu. */
+  private drawCompactTable(model: TextModalTableModel, station?: Readonly<StarbaseScreenModel>): void {
+    const cols = this.screenBuffer.getCols(),
+      rows = this.screenBuffer.getRows();
+    const width = Math.max(1, cols - 4);
+    const bg = CONFIG.DEFAULT_BG_COLOUR;
+    this.screenBuffer.clear(false);
+    this.screenBuffer.occludeScaledGlyphs(0, 0, cols, rows);
+    this.drawingContext.drawBox(0, 0, cols, rows, TEXT_PALETTE.cyanBorder, bg, ' ');
+    const write = (value: string, y: number, colour: string, thick = false) =>
+      this.screenBuffer.drawString(value.slice(0, width), 2, y, colour, bg, thick ? 'thick' : 'thin');
+    write(model.title.toUpperCase(), 1, TEXT_PALETTE.textBright, true);
+    if (station) this.drawTextTabs(station.sections, station.sectionId, 2, 2, cols - 2);
+    else if (model.subtitle) write(model.subtitle, 2, TEXT_PALETTE.cyan);
+    const count = Math.min(Math.max(1, rows - 12), Math.max(1, model.rows.length));
+    const start = Math.max(
+      0,
+      Math.min(model.selectedIndex - Math.floor(count / 2), model.rows.length - count)
+    );
+    if (!model.rows.length) write('No records', 4, TEXT_PALETTE.textDim);
+    model.rows.slice(start, start + count).forEach((row, i) => {
+      const active = start + i === model.selectedIndex;
+      const name = model.columns[0] === 'KEY' ? row.cells.join(' ') : row.cells[0];
+      this.screenBuffer.drawString(
+        ((active ? '> ' : '  ') + (name ?? '')).slice(0, width).padEnd(width),
+        2,
+        4 + i,
+        active
+          ? TEXT_PALETTE.inverseText
+          : this.getTextToneColour(row.tone ?? (row.disabled ? 'muted' : 'normal')),
+        active ? TEXT_PALETTE.cyanActive : bg,
+        'thin'
+      );
+    });
+    const selected = model.rows[model.selectedIndex];
+    if (selected) {
+      const text = [selected.cells.join(' / '), selected.detail].filter(Boolean).join('  ');
+      const lines = wrapDashboardLines(
+        [{ segments: [{ text, font: 'thin', tone: selected.disabled ? 'amber' : 'cyan' }] }],
+        width
+      );
+      lines
+        .slice(0, Math.max(1, rows - count - 8))
+        .forEach((line, i) => this.drawDashboardLine(line, 2, 5 + count + i, width));
+    }
+    if (station?.alert) write(station.alert, rows - 3, TEXT_PALETTE.amber);
+    write(
+      `${model.rows.length ? model.selectedIndex + 1 : 0}/${model.rows.length} ${station ? 'L depart' : 'Esc back'}`,
+      rows - 2,
+      TEXT_PALETTE.greenSoft
+    );
   }
 
   /** Draws text dashboard. */
@@ -2537,7 +2598,21 @@ export class SceneRenderer {
     maxX: number
   ): void {
     let cursorX = x;
-    sections.forEach((section) => {
+    const selected = Math.max(
+      0,
+      sections.findIndex((section) => section.id === activeId)
+    );
+    let start = 0;
+    let needed = sections.slice(0, selected + 1).reduce((n, item) => n + item.label.length + 3, 0);
+    while (start < selected && needed > maxX - x - 2) {
+      needed -= sections[start].label.length + 3;
+      start++;
+    }
+    if (start > 0) {
+      this.screenBuffer.drawChar('<', x, y, TEXT_PALETTE.cyan, CONFIG.DEFAULT_BG_COLOUR);
+      cursorX += 2;
+    }
+    sections.slice(start).forEach((section) => {
       const active = section.id === activeId;
       const label = active ? `[${section.label}]` : ` ${section.label} `;
       if (cursorX + label.length < maxX) {
@@ -2551,6 +2626,8 @@ export class SceneRenderer {
       }
       cursorX += label.length + 1;
     });
+    if (cursorX > maxX)
+      this.screenBuffer.drawChar('>', maxX - 1, y, TEXT_PALETTE.cyan, CONFIG.DEFAULT_BG_COLOUR);
   }
 
   /** Draws text table header. */

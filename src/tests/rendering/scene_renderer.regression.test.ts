@@ -1036,6 +1036,42 @@ describe('SceneRenderer visual regressions', () => {
     }
   });
 
+  it.each([22, 32, 54, 70])(
+    'keeps the last station tab and command palette visible at %i columns',
+    (cols) => {
+      const { buffer, drawCalls } = createMockScreenBuffer(cols, 36);
+      const renderer = createSceneRenderer(buffer);
+      const player = new Player();
+      const station = new Starbase('compact', new PRNG('compact'), 'Compact');
+      const controller = new StarbaseController();
+      controller.openSection('crew');
+      const rows = Array.from({ length: 30 }, (_, i) => ({
+        id: String(i),
+        cells: ['Officer ' + i, 'Pilot'],
+        detail: 'Roster details',
+      }));
+      controller.moveSelection(29, rows.length, controller.getVisibleRowCount(36 * 12, 12));
+      const model = controller.createScreen({
+        starbase: station,
+        player,
+        rows,
+        canvasHeight: 36 * 12,
+        charHeight: 12,
+        statusMessage: '',
+      });
+      renderer.drawStarbaseInterface(player, station, model);
+      const text = renderTextRows(drawCalls).join(' ');
+      expect(text).toContain('[Crew]');
+      expect(text).toContain('Officer 29');
+      expect(drawCalls.every((item) => item.x >= 0 && item.x < cols && item.y >= 0 && item.y < 36)).toBe(
+        true
+      );
+      drawCalls.length = 0;
+      renderer.drawTextModalTable({ ...model, title: 'COMMANDS' });
+      expect(renderTextRows(drawCalls).join(' ')).toContain('Officer 29');
+    }
+  );
+
   it('keeps autosized starbase tables inside narrow viewports', () => {
     const { buffer, drawCalls } = createMockScreenBuffer(70, 32);
     const renderer = createSceneRenderer(buffer);
