@@ -73,7 +73,7 @@ export class MissionJournal {
     input: Pick<InputManager, 'wasActionJustPressed' | 'wasAnyKeyJustPressed'>,
     entries: readonly MissionJournalEntry[],
     model: TextModalTableModel
-  ): 'close' | 'landing' | 'haul' | 'track' | undefined {
+  ): 'close' | 'landing' | 'haul' | 'track' | 'navigate' | undefined {
     if (this.reveal.isActive && input.wasAnyKeyJustPressed()) {
       this.reveal.complete();
       return;
@@ -88,6 +88,7 @@ export class MissionJournal {
       return 'close';
     }
     if (entries.length && input.wasActionJustPressed('TRADE')) return 'track';
+    if (entries.length && input.wasActionJustPressed('TARGET_MENU')) return 'navigate';
     if (this.listOpen) {
       if (input.wasActionJustPressed('ENTER_SYSTEM') || input.wasActionJustPressed('PRIMARY_ACTION')) {
         this.listOpen = false;
@@ -238,7 +239,7 @@ export class MissionJournal {
       viewOffset: this.listOffset,
       visibleRowCount,
       detailLineCount: 2,
-      footer: ['Enter details  T track  Esc back'],
+      footer: ['Enter details  T track  N navigate  Esc back'],
     };
   }
 

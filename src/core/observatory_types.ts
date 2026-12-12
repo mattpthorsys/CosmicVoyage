@@ -20,6 +20,9 @@ export interface ObservatoryAddress {
 export interface ObservatoryDestination extends ObservatoryAddress {
   name: string;
   kind: 'system' | 'signal';
+  /** Optional source record, resolved against the live system on arrival rather than saved coordinates. */
+  missionId?: string;
+  objectiveId?: string;
 }
 
 export interface ObservatoryObservation {
@@ -102,6 +105,9 @@ export function validateObservatorySnapshot(value: unknown): asserts value is Ob
     validateAddress(state.destination);
     if (
       !['system', 'signal'].includes(state.destination.kind) ||
+      [state.destination.missionId, state.destination.objectiveId].some(
+        (id) => id !== undefined && (typeof id !== 'string' || id.length > 1024)
+      ) ||
       typeof state.destination.name !== 'string' ||
       state.destination.name.length > 160
     )

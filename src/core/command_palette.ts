@@ -28,6 +28,8 @@ export function compactCommands(model: CommandBarModel, columns: number): Comman
     recommended,
     model.primaryButtonId,
     'use',
+    'navigate',
+    'track',
     'return',
     'scan-local',
     'scan-object',

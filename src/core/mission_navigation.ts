@@ -5,6 +5,12 @@ import type { MissionBodyLocation, MissionSystemAddress, StarbaseMission } from 
 import { isBiologicalMissionObjective } from './mission_board';
 import { findSystemPlanetByPath, getSystemPlanetPaths } from './save_game';
 import { createBiologicalReference } from './biological_mission_guidance';
+import type { MissionJournalEntry } from './mission_journal';
+import type { NavigationMarker } from '../entities/navigation_marker';
+import type { Starbase } from '../entities/starbase';
+import type { StellarBody } from '../entities/stellar_body';
+import { resolveHaulNavigation } from './haul_navigation';
+import { systemAddress } from './system_orbit_state';
 
 /** Compares the complete projected address, including crowded cells' resolved-system slots. */
 export function isMissionSystem(address: MissionSystemAddress, system: SolarSystem): boolean {
@@ -13,6 +19,57 @@ export function isMissionSystem(address: MissionSystemAddress, system: SolarSyst
     address.worldY === system.starY &&
     address.systemSlot === system.systemSlot
   );
+}
+
+/** A route is a durable reference to an objective, never a snapshot of a moving body's coordinates. */
+export function missionRoute(entry: MissionJournalEntry, preferredId?: string) {
+  const { mission, status, completedObjectiveIds, haulStage } = entry;
+  const remaining = mission.objectives.filter((item) => !completedObjectiveIds?.includes(item.id));
+  const objective = remaining.find((item) => item.id === preferredId) ?? remaining[0];
+  if (objective?.kind === 'haul') {
+    const solution = resolveHaulNavigation(mission.id, objective, haulStage ?? 'awaiting-pickup', null);
+    return { address: solution.endpoint.systemAddress, name: solution.endpoint.systemName, objective };
+  }
+  const returning = status === 'READY' || objective?.kind === 'delivery';
+  return {
+    address: mission.systemAddress,
+    name: returning ? mission.originStarbaseName : mission.systemName,
+    objective,
+  };
+}
+
+/** Resolve only actual objects in this exact projection slot. Never substitute a neighbour by proximity. */
+export function localMissionTarget(
+  entry: MissionJournalEntry,
+  system: SolarSystem,
+  preferredId?: string
+): Planet | Starbase | StellarBody | NavigationMarker | undefined {
+  const { address, objective } = missionRoute(entry, preferredId);
+  if (!address || !isMissionSystem(address, system)) return;
+  const { mission } = entry;
+  if (entry.status === 'READY' || objective?.kind === 'delivery')
+    return system.stations.find((port) =>
+      mission.originStarbaseId
+        ? port.id === mission.originStarbaseId
+        : port.name === mission.originStarbaseName
+    );
+  if (objective?.kind === 'haul') {
+    const solution = resolveHaulNavigation(
+      mission.id,
+      objective,
+      entry.haulStage ?? 'awaiting-pickup',
+      systemAddress(system)
+    );
+    return system.navigationMarkers.find((marker) => marker.id === solution.localSiteId);
+  }
+  if (objective?.location) {
+    const body = findSystemPlanetByPath(system, objective.location.bodyPath);
+    return body?.name === objective.location.bodyName ? body : undefined;
+  }
+  if (objective?.kind === 'scan' && objective.targetType === 'star')
+    return system.stars.find((star) => star.name === objective.targetName);
+  if (objective?.kind === 'scan' && objective.targetType === 'planet')
+    return system.planets.find((planet) => planet?.name === objective.targetName) ?? undefined;
 }
 
 /** Resolves generated targets from real objects, never by parsing their human-readable descriptions. */

@@ -7,6 +7,7 @@ import { XenobiologyService } from '../../core/xenobiology_service';
 import { generateBiosphere } from '../../entities/biology/biosphere_generator';
 import { biologyFixture } from '../fixtures/biology';
 import { MissionProgressService } from '../../core/mission_progress';
+import { localMissionTarget, missionRoute } from '../../core/mission_navigation';
 import { InterfaceModeController } from '../../core/modes/game_mode_controllers';
 import { OrbitModeController } from '../../core/modes/orbit_mode_controller';
 import { ScanService } from '../../core/scan_service';
@@ -26,6 +27,7 @@ interface JournalGameHarness {
   openMissionJournal(): void;
   closeMissionJournal(): void;
   handleMissionJournalInput(): boolean;
+  navigateJournal(entry: import('../../core/mission_journal').MissionJournalEntry): void;
   activateShipMenuSelection(row: TextTableRow): void;
   activateMissionSelection(starbase: Starbase, row: TextTableRow): void;
   selectMissionLandingSite(mission: StarbaseMission): void;
@@ -133,6 +135,50 @@ function harness() {
 }
 
 describe('mission journal Game integration', () => {
+  it('resolves a recorded moon, refuses adjacent slots and redirects ready contracts to the issuer', () => {
+    const { mission, moon, game } = harness();
+    const system = game.stateManager.currentSystem;
+    const entry = { mission, completed: 0, total: 1, status: 'ACTIVE' as const };
+    expect(localMissionTarget(entry, system)).toBe(moon);
+    expect(localMissionTarget(entry, { ...system, systemSlot: 1 } as SolarSystem)).toBeUndefined();
+    const ready = { ...entry, status: 'READY' as const, completed: 1, completedObjectiveIds: ['live'] };
+    const station = { name: 'Sol Port', id: 'port' } as Starbase;
+    expect(missionRoute(ready).name).toBe('Sol Port');
+    expect(localMissionTarget(ready, { ...system, stations: [station] } as unknown as SolarSystem)).toBe(
+      station
+    );
+  });
+
+  it('allows the N shortcut to choose a verified landing site without committing the landing', () => {
+    const { game, journal, actions, orbit, effects } = harness();
+    game.openMissionJournal();
+    journal.reveal.complete();
+    actions.add('TARGET_MENU');
+    game.handleMissionJournalInput();
+    expect(orbit.mode).toBe('landing');
+    expect(orbit.selectedBodyIndex).toBe(1);
+    expect(orbit.landingX).toBe(123);
+    expect(effects.land).not.toHaveBeenCalled();
+  });
+  it('does not send Navigate back to a completed site when the journal cursor still points at it', () => {
+    const { game, journal, orbit, mission } = harness();
+    const second = structuredClone(mission.objectives[0]);
+    if (second.kind !== 'specimen') throw new Error('Expected specimen.');
+    second.id = 'second';
+    second.siteId = 'other';
+    second.location!.surface = { x: 300, y: 400, siteId: 'other', label: 'Open ground' };
+    mission.objectives.push(second);
+    game.openMissionJournal();
+    journal.destinationIndex = 0;
+    game.navigateJournal({
+      mission,
+      status: 'ACTIVE',
+      completed: 1,
+      total: 2,
+      completedObjectiveIds: ['live'],
+    });
+    expect([orbit.landingX, orbit.landingY]).toEqual([300, 400]);
+  });
   it('tracks one explicitly chosen job across snapshots and permits clearing it without changing orbit', () => {
     const { game, progress, mission, journal, actions, orbit } = harness();
     progress.accept({ ...mission, id: 'another' });

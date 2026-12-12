@@ -185,6 +185,7 @@ import { TOW_COUPLERS, HAUL_RENDEZVOUS_RANGE_M } from '../constants/heavy_haul';
 import {
   createObservatorySnapshot,
   getObservatoryCapabilities,
+  observatoryContactId,
   observatoryDistanceLy,
   type ObservatoryContact,
 } from './observatory_types';
@@ -195,6 +196,8 @@ import {
   getMissionLandingObjectiveIndices,
   getRecordedLandingBody,
   isMissionSystem,
+  localMissionTarget,
+  missionRoute,
   resolveMissionNavigation,
 } from './mission_navigation';
 import {
@@ -249,6 +252,7 @@ import {
 } from './modes/game_mode_controllers';
 import {
   findSystemPlanetPath,
+  findSystemPlanetByPath,
   GameSave,
   getSystemPlanetPaths,
   LocationSaveData,
@@ -2308,6 +2312,7 @@ export class Game {
     );
     if (!isLegacyGalaxyMigration && save.infrastructure.length)
       this.observatoryService.invalidateInfrastructure();
+    if (this.stateManager.state === 'system') this.focusMarkedDestination();
     this.tutorialHintsShown = new Set(save.tutorialHintsShown);
     this.statusMessage = wasRelocatedFromLegacySystem
       ? 'Legacy voyage loaded. Galactic remapping placed the vessel safely in hyperspace and retired incompatible local records.'
@@ -2445,6 +2450,7 @@ export class Game {
       );
     }
     this.travelMode.resetForState(newState);
+    if (newState === 'system') this.focusMarkedDestination();
     this.shipOperations.close();
     this.surfaceMode.closeTransientInterfaces();
     this.interfaceMode.close();
@@ -5161,6 +5167,108 @@ export class Game {
     this.forceFullRender = true;
   }
 
+  /** Cheap route lookup for flight displays. Reading a mark must never start a biosphere survey. */
+  private routeEntry(mission: StarbaseMission): MissionJournalEntry {
+    const specimens = this.ownedSpecimens;
+    const completedObjectiveIds = this.missionProgress.getCompletedObjectiveIds(mission, specimens);
+    return {
+      mission,
+      status: this.missionProgress.getStatus(mission, specimens),
+      completed: completedObjectiveIds.length,
+      total: mission.objectives.length,
+      completedObjectiveIds,
+      haulStage:
+        mission.type === 'heavy-haul'
+          ? (this._heavyHaulService?.attachedTowPolicy?.stage ?? 'awaiting-pickup')
+          : undefined,
+    };
+  }
+
+  /** A marked source may be a contract contact, a known atmospheric source or a registered port. */
+  private markedLocalTarget(system: SolarSystem): NavigationTarget | undefined {
+    const catalogue = this._observatoryService?.snapshot;
+    const mark = catalogue?.destination;
+    if (!catalogue || !mark || mark.kind !== 'system' || !isMissionSystem(mark, system)) return;
+    if (mark.missionId) {
+      const mission = this._missionProgress?.getMission(mark.missionId);
+      if (mission && mission.id === mark.missionId)
+        return localMissionTarget(this.routeEntry(mission), system, mark.objectiveId);
+      return;
+    }
+    const station = system.stations.find((item) => item.name === mark.name);
+    if (station) return station;
+    const observation = catalogue.observations[observatoryContactId(mark)];
+    if (!observation?.bodyPath || !observation.bodyName) return;
+    const body = findSystemPlanetByPath(system, observation.bodyPath);
+    return body?.name === observation.bodyName ? body : undefined;
+  }
+
+  /** An arrival can focus a source, but thrust always requires explicit pilot input. */
+  private focusMarkedDestination(): void {
+    const system = this.stateManager.currentSystem;
+    const target = system && this.markedLocalTarget(system);
+    if (target) this.travelMode.currentTargetSignature = this.getTargetSignature(target);
+  }
+
+  /** Resolve a journal route at the current scale. Never dock, launch, land or bill the player here. */
+  private navigateJournal(entry: MissionJournalEntry): void {
+    const { mission } = entry;
+    const { state, currentSystem: system } = this.stateManager;
+    const index = this.missionJournal.landingObjectiveIndex(mission);
+    const preferred = mission.objectives[index]?.id;
+    const route = missionRoute(entry, preferred);
+    if (!route.address) {
+      this.missionJournal.notice = 'No verified system address. Revisit the issuing system.';
+      return;
+    }
+    this.observatoryService.markSystemDestination(route.address, route.name);
+    const mark = this.observatoryService.snapshot.destination!;
+    mark.missionId = mission.id;
+    mark.objectiveId = route.objective?.id;
+    // Navigate follows outstanding work, even after browsing an already completed habitat with B.
+    if (route.objective?.location?.surface && preferred !== route.objective.id)
+      this.missionJournal.selectUnfinishedSite(entry);
+    if (state === 'orbit' && route.objective?.location?.surface && this.getJournalLandingBody(mission)) {
+      this.selectMissionLandingSite(mission);
+      return;
+    }
+    if (state === 'system' && system && isMissionSystem(route.address, system)) {
+      const target = localMissionTarget(entry, system, preferred);
+      if (!target) {
+        this.missionJournal.notice = 'Local target unresolved. Check the recorded destination.';
+        return;
+      }
+      this.missionJournal.returnTo = 'none';
+      this.closeMissionJournal();
+      this.selectNavigationTarget(target, true);
+      return;
+    }
+    if (state === 'hyperspace') {
+      this.missionJournal.returnTo = 'none';
+      this.closeMissionJournal();
+      this.statusMessage = `Destination marked: ${route.name} / X ${mark.worldX} Y ${mark.worldY}`;
+      return;
+    }
+    if (
+      state === 'planet' &&
+      route.objective?.location?.surface &&
+      route.objective.location.bodyName === this.stateManager.currentPlanet?.name &&
+      system &&
+      isMissionSystem(route.address, system)
+    ) {
+      const site = route.objective.location.surface;
+      this.missionJournal.notice = `${route.objective.location.bodyName} / X ${site.x} Y ${site.y}. Drive to the marked habitat.`;
+    } else if (
+      state === 'starbase' &&
+      entry.status === 'READY' &&
+      this.stateManager.currentStarbase?.name === mission.originStarbaseName
+    ) {
+      this.missionJournal.notice = 'Claim here through Missions.';
+    } else
+      this.missionJournal.notice = `Marked ${route.name}. ${state === 'starbase' ? 'Depart [L]' : state === 'orbit' ? 'Leave orbit [Esc]' : 'Launch from ship [L]'} to continue.`;
+    this.missionJournal.viewOffset = 0;
+  }
+
   /** Gives the mission terminal exclusive input ownership while allowing shortcuts from its parent menus. */
   private handleMissionJournalInput(): boolean {
     if (!this.interfaceMode.is('mission-journal')) {
@@ -5172,7 +5280,11 @@ export class Game {
     const model = this.createMissionJournalModel(entries);
     const intent = this.missionJournal.input(this.inputManager, entries, model);
     if (intent === 'close') this.closeMissionJournal();
-    else if (intent === 'track') {
+    else if (intent === 'navigate') {
+      const selected = this.missionJournal.selected(entries);
+      if (selected) this.navigateJournal(selected);
+      this.forceFullRender = true;
+    } else if (intent === 'track') {
       const selected = this.missionJournal.selected(entries);
       if (selected) {
         this.missionProgress.track(selected.tracked ? null : selected.mission.id);
@@ -6540,6 +6652,9 @@ export class Game {
       ...system.stars,
       ...system.planets.filter((planet): planet is Planet => planet !== null),
     ];
+    for (const target of [this.markedLocalTarget(system), this.trackedLocalTarget(system)]) {
+      if (target instanceof Planet && !targets.includes(target)) targets.push(target);
+    }
     targets.push(...system.stations, ...system.navigationMarkers);
     return targets;
   }
@@ -6577,20 +6692,38 @@ export class Game {
     };
   }
 
-  /** Creates target menu row. */
+  /** Resolve the current job separately from the manually marked route. */
+  private trackedLocalTarget(system: SolarSystem): NavigationTarget | undefined {
+    const tracked = this._missionProgress?.trackedMission;
+    return tracked ? localMissionTarget(this.routeEntry(tracked), system) : undefined;
+  }
+
+  /** Tags independent route, contract and currently focused objects without modifying their identity. */
   private createTargetMenuRow(target: NavigationTarget, system: SolarSystem | null): TextTableRow {
     const coords = this.getTargetCoords(target);
     const distance = Math.sqrt(this.player.distanceSqToSystemCoords(coords.x, coords.y));
+    const marked = !!system && target === this.markedLocalTarget(system);
+    const job = !!system && target === this.trackedLocalTarget(system);
+    const selected = this.travelMode.currentTargetSignature === this.getTargetSignature(target);
+    const near =
+      distance <=
+      (target instanceof Planet || target instanceof Starbase
+        ? CONFIG.LANDING_DISTANCE
+        : this.getTargetApproachDistance(target));
+    const tags = [job && 'JOB', marked && 'DEST', selected && 'FOCUS', near && 'IN RANGE']
+      .filter(Boolean)
+      .join(' / ');
     return {
       id: this.getTargetSignature(target),
+      tone: job ? 'match' : marked ? 'cyan' : 'normal',
       cells: [
         this.getTargetClassLabel(target),
-        this.getTargetShortName(target, system),
+        (job ? '[JOB] ' : marked ? '[DEST] ' : '') + this.getTargetShortName(target, system),
         this.getTargetHabitationLabel(target),
         formatDistanceAu(distance),
         this.formatBearing(coords.x - this.player.position.systemX, coords.y - this.player.position.systemY),
       ],
-      detail: `${this.getTargetName(target)} | ${this.getTargetClassLabel(target)} | ${this.getTargetHabitationDetail(target)} | one-way signal ${formatLightTimeFromMeters(distance)}`,
+      detail: `${tags ? tags + ' / ' : ''}${this.getTargetName(target)} | ${this.getTargetClassLabel(target)} | ${this.getTargetHabitationDetail(target)} | one-way signal ${formatLightTimeFromMeters(distance)}`,
     };
   }
 
@@ -10035,11 +10168,29 @@ export class Game {
       telemetry.target = [
         {
           id: 'target',
-          label: 'TARGET',
+          label: this.travelMode.approachTargetSignature ? 'APPROACH' : 'TARGET',
           value: target ? this.getTargetName(target) : system?.name || 'UNRESOLVED',
           tone: target ? 'signal' : 'muted',
         },
       ];
+      if (target) {
+        const coords = this.getTargetCoords(target);
+        const range = Math.sqrt(this.player.distanceSqToSystemCoords(coords.x, coords.y));
+        const inRange =
+          (target instanceof Starbase || target instanceof Planet) && range <= CONFIG.LANDING_DISTANCE;
+        const blocked = this._heavyHaulService?.attachedTowPolicy;
+        const ready =
+          inRange && (!blocked || (target instanceof Starbase && target.id === blocked.sourceStationId));
+        telemetry.target = [
+          ...telemetry.target,
+          {
+            id: 'target-range',
+            label: ready ? 'READY' : 'RNG',
+            value: ready ? (target instanceof Starbase ? 'DOCK' : 'ORBIT') : formatDistanceAu(range),
+            tone: ready ? 'signal' : 'default',
+          },
+        ];
+      }
       telemetry.environment = [
         { id: 'system', label: 'SYSTEM', value: system?.architecture.kind || 'UNKNOWN' },
         {
@@ -10082,6 +10233,26 @@ export class Game {
       telemetry.target = [
         { id: 'world', label: 'WORLD', value: planet?.name || 'UNRESOLVED', tone: 'signal' },
       ];
+      const mark = this._observatoryService?.snapshot.destination;
+      const system = this.stateManager.currentSystem;
+      const job = mark?.missionId && this._missionProgress?.getMission(mark.missionId);
+      if (job && system && planet && mark && job.id === mark.missionId && isMissionSystem(mark, system)) {
+        const location = missionRoute(this.routeEntry(job), mark.objectiveId).objective?.location;
+        if (location?.surface && location.bodyPath === findSystemPlanetPath(system, planet)) {
+          const { x, y } = location.surface;
+          const dx = surfaceLongitudeDelta(this.player.position.surfaceX, x, getPlanetMapSize(planet));
+          const dy = y - this.player.position.surfaceY;
+          telemetry.target = [
+            ...telemetry.target,
+            {
+              id: 'habitat-bearing',
+              label: 'SITE',
+              value: `${this.formatBearing(dx, dy)} ${x},${y}`,
+              tone: 'signal',
+            },
+          ];
+        }
+      }
       telemetry.environment = [
         {
           id: 'temperature',
@@ -10216,6 +10387,7 @@ export class Game {
       const selected = this.missionJournal.selected(this.getMissionJournalEntries());
       if (this.missionJournal.listOpen && selected) {
         const list = menuCommands('mission journal', 'Details', false);
+        list.buttons.splice(-1, 0, commandButton('navigate', 'Navigate', 'TARGET_MENU', { key: 'N' }));
         list.buttons.splice(
           -1,
           0,
@@ -10227,6 +10399,7 @@ export class Game {
         context: 'mission journal',
         targetName: selected?.mission.title,
         buttons: [
+          ...(selected ? [commandButton('navigate', 'Navigate', 'TARGET_MENU', { key: 'N' })] : []),
           ...(selected
             ? [commandButton('track', selected.tracked ? 'Untrack' : 'Track', 'TRADE', { key: 'T' })]
             : []),
