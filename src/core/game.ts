@@ -112,6 +112,7 @@ import {
 } from './mission_board';
 import { MissionProgressService } from './mission_progress';
 import { MissionJournal, type MissionJournalEntry } from './mission_journal';
+import { missionCue, type FlightCue } from './mission_guidance';
 import { ScienceLog } from './science_log';
 import { ObservatoryController, type ObservatoryScreenModel } from './observatory';
 import { ObservatoryService } from './observatory_service';
@@ -2205,6 +2206,7 @@ export class Game {
     );
     // Board refresh must see restored accepted jobs before station materialisation allocates new offer slots.
     this.missionProgress.restoreSnapshot({
+      trackedMissionId: isLegacyGalaxyMigration ? null : save.trackedMissionId,
       acceptedMissionIds: isLegacyGalaxyMigration ? [] : save.acceptedMissionIds,
       readyMissionIds: isLegacyGalaxyMigration ? [] : save.readyMissionIds,
       completedMissionIds: save.completedMissionIds,
@@ -4980,6 +4982,75 @@ export class Game {
     return true;
   }
 
+  /** Read live evidence and positions without materialising distant systems or running the haul quote. */
+  private getTrackedCue(): FlightCue | undefined {
+    const mission = this._missionProgress?.trackedMission;
+    if (!mission) return;
+    const { state, currentStarbase: station, currentSystem: system } = this.stateManager;
+    const field = this.activeEncounter;
+    const target = field && this.encounterController.target(field);
+    const pos = this.player.position;
+    const rover = this.player.terrainVehicle;
+    const specimens = this.ownedSpecimens;
+    const tow = getHeavyHaulObjective(mission);
+    const towStage = tow
+      ? (this._heavyHaulService?.attachedTowPolicy?.stage ?? 'awaiting-pickup')
+      : undefined;
+    const site = tow && (towStage === 'arrived' ? tow.destination : tow.pickup);
+    const marker = site && system?.navigationMarkers?.find((item) => item.id === site.siteId);
+    const staged =
+      !!system &&
+      state === 'system' &&
+      (towStage === 'attached' && tow?.route.kind === 'interstellar'
+        ? system.isAtEdge(pos.systemX, pos.systemY)
+        : !!marker &&
+          Math.hypot(pos.systemX - marker.systemX, pos.systemY - marker.systemY) <= HAUL_RENDEZVOUS_RANGE_M);
+    return missionCue(
+      mission,
+      this.missionProgress.getCompletedObjectiveIds(mission, specimens),
+      this.missionProgress.getStatus(mission, specimens) === 'READY',
+      {
+        state,
+        towStage,
+        staged,
+        inSystem:
+          !!system &&
+          (mission.systemAddress
+            ? isMissionSystem(mission.systemAddress, system)
+            : system.name === mission.systemName),
+        atIssuer:
+          !!station &&
+          state === 'starbase' &&
+          (mission.originStarbaseId
+            ? station.id === mission.originStarbaseId
+            : station.name === mission.originStarbaseName),
+        atShip: state === 'planet' && this.isAtParkedShip(),
+        deployed: rover.deployed,
+        near:
+          state === 'system'
+            ? (this.stateManager.getLandableTarget()?.name ?? this.getLocalSystemScanTarget()?.name)
+            : undefined,
+        body: state === 'orbit' ? this.getSelectedOrbitBody()?.name : this.stateManager.currentPlanet?.name,
+        family: state === 'orbit' ? this.getOrbitBodies().map((planet) => planet.name) : undefined,
+        landing:
+          state === 'orbit' && this.orbitModeState.mode === 'landing'
+            ? { x: this.orbitModeState.landingX, y: this.orbitModeState.landingY }
+            : undefined,
+        surface: { x: Math.floor(pos.surfaceX), y: Math.floor(pos.surfaceY) },
+        cargo: this.player.cargoHold,
+        field: field
+          ? {
+              field,
+              target: target ?? undefined,
+              level: target ? (this.xenobiology.evidence(target.speciesId)?.level ?? 0) : 0,
+              stasisClass: this.player.ship.stasisClass ?? 1,
+              hold: rover.cargoHold,
+            }
+          : undefined,
+      }
+    );
+  }
+
   /** Resolves legacy local destinations from actual generated worlds before reading accepted contracts. */
   private getMissionJournalEntries(): MissionJournalEntry[] {
     if (!this.missionProgress.getActiveCount()) return [];
@@ -4993,6 +5064,9 @@ export class Game {
     const specimens = this.ownedSpecimens;
     return this.missionProgress.getActiveMissions().map((mission) => ({
       mission,
+      tracked: this.missionProgress.trackedMission?.id === mission.id,
+      nextStep:
+        this.missionProgress.trackedMission?.id === mission.id ? this.getTrackedCue()?.text : undefined,
       status: this.missionProgress.getStatus(mission, specimens),
       ...this.missionProgress.getObjectiveCounts(mission, specimens),
       completedObjectiveIds: this.missionProgress.getCompletedObjectiveIds(mission, specimens),
@@ -5014,6 +5088,17 @@ export class Game {
     if (this.activeEncounter && !['drive', 'menu'].includes(this.encounterController.interaction.kind))
       return;
     this.missionJournal.open(kind);
+    const entries = this.getMissionJournalEntries();
+    const tracked = entries.findIndex((entry) => entry.tracked);
+    if (tracked >= 0) this.missionJournal.selection = tracked;
+    const entry = this.missionJournal.selected(entries);
+    if (entry) {
+      const sites = getMissionLandingObjectiveIndices(entry.mission);
+      this.missionJournal.destinationIndex = Math.max(
+        0,
+        sites.findIndex((i) => !entry.completedObjectiveIds?.includes(entry.mission.objectives[i].id))
+      );
+    }
     this.interfaceMode.open('mission-journal');
     this.forceFullRender = true;
   }
@@ -5085,7 +5170,15 @@ export class Game {
     const model = this.createMissionJournalModel(entries);
     const intent = this.missionJournal.input(this.inputManager, entries, model);
     if (intent === 'close') this.closeMissionJournal();
-    else if (intent === 'haul') this.openHaulManifest(this.missionJournal.selected(entries)?.mission);
+    else if (intent === 'track') {
+      const selected = this.missionJournal.selected(entries);
+      if (selected) {
+        this.missionProgress.track(selected.tracked ? null : selected.mission.id);
+        this.missionJournal.notice = selected.tracked ? 'Tracking cleared.' : 'Flight guidance linked.';
+        this.missionJournal.viewOffset = 0;
+        this.forceFullRender = true;
+      }
+    } else if (intent === 'haul') this.openHaulManifest(this.missionJournal.selected(entries)?.mission);
     else if (intent === 'landing')
       this.selectMissionLandingSite(this.missionJournal.selected(entries)?.mission);
     if (this.inputManager.wasAnyKeyJustPressed()) this.forceFullRender = true;
@@ -9673,6 +9766,14 @@ export class Game {
     const terminalForeground =
       this.interfaceMode.is('haul-manifest') || this.terminalDialog.isOpen || this.screenTransition.isActive;
     const telemetry = terminalForeground ? undefined : this.createTravelTelemetry(currentCargoTotal);
+    const cue =
+      !terminalForeground && (this.interfaceMode.kind === 'none' || this.interfaceMode.kind === 'xenobiology')
+        ? this.getTrackedCue()
+        : undefined;
+    if (telemetry && cue && !telemetry.notification) {
+      telemetry.notification = 'JOB / ' + cue.text;
+      telemetry.notificationTone = cue.warning ? 'warning' : 'signal';
+    }
     const hasStarbase = !terminalForeground && this.stateManager.state === 'starbase';
 
     const actions = this.getCurrentAvailableActions();
@@ -9682,6 +9783,7 @@ export class Game {
       targetName: this.getCommandStripTargetName(),
       commandBar: this.createCommandBarModel(actions),
     };
+    if (cue) commandUpdate.commandBar.recommendedButtonId = cue.button ?? null;
     const statusSignature = JSON.stringify({ terminalForeground, hasStarbase, telemetry });
     if (statusSignature !== this.lastPublishedStatusSignature) {
       this.lastPublishedStatusSignature = statusSignature;
@@ -10058,6 +10160,9 @@ export class Game {
         context: 'mission journal',
         targetName: selected?.mission.title,
         buttons: [
+          ...(selected
+            ? [commandButton('track', selected.tracked ? 'Untrack' : 'Track', 'TRADE', { key: 'T' })]
+            : []),
           commandButton('previous', 'Previous', 'MOVE_LEFT', { key: 'Left' }),
           commandButton('next', 'Next', 'MOVE_RIGHT', { key: 'Right' }),
           commandButton('scroll-up', 'Scroll up', 'MOVE_UP', { key: 'Up' }),

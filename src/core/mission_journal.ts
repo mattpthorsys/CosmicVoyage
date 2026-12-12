@@ -19,6 +19,8 @@ import {
 } from './text_ui';
 
 export interface MissionJournalEntry {
+  tracked?: boolean;
+  nextStep?: string;
   mission: StarbaseMission;
   status: MissionStatus;
   completed: number;
@@ -66,12 +68,13 @@ export class MissionJournal {
     input: Pick<InputManager, 'wasActionJustPressed' | 'wasAnyKeyJustPressed'>,
     entries: readonly MissionJournalEntry[],
     model: TextModalTableModel
-  ): 'close' | 'landing' | 'haul' | undefined {
+  ): 'close' | 'landing' | 'haul' | 'track' | undefined {
     if (this.reveal.isActive && input.wasAnyKeyJustPressed()) {
       this.reveal.complete();
       return;
     }
     if (input.wasActionJustPressed('QUIT') || input.wasActionJustPressed('MISSION_JOURNAL')) return 'close';
+    if (entries.length && input.wasActionJustPressed('TRADE')) return 'track';
     if (
       entries.length &&
       (input.wasActionJustPressed('ENTER_SYSTEM') || input.wasActionJustPressed('PRIMARY_ACTION'))
@@ -134,9 +137,10 @@ export class MissionJournal {
     } else {
       const { mission, status } = entry;
       line(mission.title, 'cyan', true);
+      if (entry.tracked) line('TRACKED / ' + (entry.nextStep ?? 'Flight guidance active'), 'match');
       line(
         entry.haulStage === 'arrived'
-          ? 'READY TO DEPLOY / escrow settles at installation'
+          ? 'ARRIVED / escrow settles at deployment'
           : `${getMissionStatusLabel(status)} / objectives ${entry.completed}/${entry.total}`,
         status === 'READY' || entry.haulStage === 'arrived' ? 'green' : 'amber'
       );

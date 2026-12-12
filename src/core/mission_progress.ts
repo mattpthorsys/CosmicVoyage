@@ -23,6 +23,7 @@ import { createBiologicalReference } from './biological_mission_guidance';
 import { getSystemPlanetPaths } from './save_game';
 
 export interface MissionProgressSnapshot {
+  trackedMissionId?: string | null;
   acceptedMissionIds: string[];
   readyMissionIds: string[];
   completedMissionIds: string[];
@@ -38,6 +39,7 @@ export interface MissionDiscoveryUpdate {
 
 /** Owns accepted mission state and evaluates multi-stage objective progression. */
 export class MissionProgressService {
+  private trackedId: string | null = null;
   private acceptedMissionIds = new Set<string>();
   private readyMissionIds = new Set<string>();
   private completedMissionIds = new Set<string>();
@@ -46,6 +48,18 @@ export class MissionProgressService {
 
   /** Reads current ship cargo on demand so sales, transfers and restored hold replacements invalidate delivery readiness. */
   constructor(private readonly cargoItems: () => Readonly<Record<string, number>> = () => ({})) {}
+
+  /** A completed, cancelled or retired job can never drive guidance, including after restore. */
+  get trackedMission(): StarbaseMission | undefined {
+    return this.trackedId && Object.hasOwn(this.activeMissions, this.trackedId)
+      ? this.activeMissions[this.trackedId]
+      : undefined;
+  }
+
+  /** Tracking is independent of the navigation mark. A later acceptance never steals focus. */
+  track(id: string | null): void {
+    this.trackedId = id && Object.hasOwn(this.activeMissions, id) ? id : null;
+  }
 
   /** Returns the current status of a generated mission. */
   getStatus(mission: StarbaseMission, specimens: readonly SpecimenContainer[] = []): MissionStatus {
@@ -149,6 +163,7 @@ export class MissionProgressService {
           ? freezeRobotTerms(accepted)
           : accepted;
     this.missionObjectiveProgress[mission.id] = [];
+    if (this.acceptedMissionIds.size === 1) this.track(mission.id);
     return true;
   }
 
@@ -394,6 +409,7 @@ export class MissionProgressService {
   /** Returns JSON-compatible mission progression state. */
   createSnapshot(): MissionProgressSnapshot {
     return {
+      trackedMissionId: this.trackedMission?.id ?? null,
       acceptedMissionIds: [...this.acceptedMissionIds],
       readyMissionIds: [...this.readyMissionIds],
       completedMissionIds: [...this.completedMissionIds],
@@ -408,6 +424,7 @@ export class MissionProgressService {
     this.readyMissionIds = new Set(snapshot.readyMissionIds);
     this.completedMissionIds = new Set(snapshot.completedMissionIds);
     this.activeMissions = structuredClone(snapshot.activeMissions);
+    this.track(snapshot.trackedMissionId ?? null);
     for (const mission of Object.values(this.activeMissions))
       if (mission.type === 'heavy-haul') freezeHaulTerms(mission);
       else if (mission.sponsor === 'robotic-depot') freezeRobotTerms(mission);

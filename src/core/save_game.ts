@@ -310,6 +310,7 @@ export interface GameSaveV24 extends Omit<GameSaveV23, 'version'> {
 
 export interface GameSaveV25 extends Omit<GameSaveV24, 'version'> {
   version: 25;
+  trackedMissionId?: string | null;
   communications: CommunicationsSnapshot;
 }
 

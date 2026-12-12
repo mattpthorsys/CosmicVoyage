@@ -133,6 +133,25 @@ function harness() {
 }
 
 describe('mission journal Game integration', () => {
+  it('tracks one explicitly chosen job across snapshots and permits clearing it without changing orbit', () => {
+    const { game, progress, mission, journal, actions, orbit } = harness();
+    progress.accept({ ...mission, id: 'another' });
+    expect(progress.trackedMission?.id).toBe(mission.id);
+    game.openMissionJournal();
+    journal.reveal.complete();
+    journal.selection = 1;
+    actions.add('TRADE');
+    game.handleMissionJournalInput();
+    expect(progress.trackedMission?.id).toBe('another');
+    const restored = new MissionProgressService();
+    restored.restoreSnapshot(JSON.parse(JSON.stringify(progress.createSnapshot())));
+    expect(restored.trackedMission?.id).toBe('another');
+    game.handleMissionJournalInput();
+    expect(progress.trackedMission).toBeUndefined();
+    restored.restoreSnapshot({ ...progress.createSnapshot(), trackedMissionId: 'missing' });
+    expect(restored.trackedMission).toBeUndefined();
+    expect(orbit.mode).toBe('overview');
+  });
   it('routes B and Enter to the second actual habitat and exposes Destination only for distinct sites', () => {
     const { game, owner, journal, orbit, actions, effects, mission, moon, parent, progress } = harness();
     const accepted = progress.getMission(mission.id)!;

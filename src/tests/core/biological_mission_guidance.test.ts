@@ -19,6 +19,8 @@ import { MissionProgressService } from '../../core/mission_progress';
 import { wrapDashboardLines } from '../../core/text_ui';
 import { ethologyFixture } from '../fixtures/ethology';
 import { createBehaviourContracts } from '../../core/behaviour_research';
+import { missionCue, type GuidanceContext } from '../../core/mission_guidance';
+import { Player } from '../../core/player';
 
 /** Creates a genuine generated contact with an explicit finite request and no acquired evidence. */
 function fixture() {
@@ -67,6 +69,43 @@ function fixture() {
 }
 
 describe('biological mission guidance', () => {
+  it('only guides collection from evidence, within range and with free volume', () => {
+    const { mission, field, target, contact } = fixture();
+    const player = new Player();
+    const objective = mission.objectives[0];
+    if (objective.kind !== 'specimen') throw new Error('Expected specimen');
+    objective.requiredKind = 'tissue';
+    objective.location = {
+      bodyName: 'Luna',
+      bodyPath: 'planet:0/moon:0',
+      surface: { ...field.site, siteId: field.site.id },
+    };
+    const observed = { ...contact, level: 0, hold: player.terrainVehicle.cargoHold };
+    const context: GuidanceContext = {
+      state: 'planet',
+      body: 'Luna',
+      inSystem: true,
+      atIssuer: false,
+      atShip: true,
+      deployed: true,
+      cargo: player.cargoHold,
+      field: observed,
+    };
+    field.roverX = target.x + 2;
+    field.roverY = target.y;
+    expect(missionCue(mission, [], false, context).button).toBe('observe');
+    observed.level = 2;
+    expect(missionCue(mission, [], false, context).text).toContain('7.5 m');
+    field.roverX = target.x + 1;
+    expect(missionCue(mission, [], false, context).button).toBe('sample');
+    observed.hold.capacity = 0;
+    expect(missionCue(mission, [], false, context).warning).toBe(true);
+    expect(missionCue(mission, ['live'], true, context).text).toContain('Launch');
+    context.state = 'starbase';
+    expect(missionCue(mission, ['live'], true, context).text).toContain('Survey Port');
+    context.atIssuer = true;
+    expect(missionCue(mission, ['live'], true, context).text).toContain('Claim here');
+  });
   it('marks identified uninjured field-study sources without stasis and removes markers after the episode is supplied', () => {
     const f = ethologyFixture();
     const service = new XenobiologyService();
