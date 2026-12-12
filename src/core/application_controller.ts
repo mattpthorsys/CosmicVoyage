@@ -2,6 +2,7 @@ import { CONFIG } from '../config';
 import { logger } from '../utils/logger';
 import { eventManager, GameEvents } from './event_manager';
 import { Game } from './game';
+import { ASSISTANCE_LEVELS, ASSISTANCE_DETAILS } from './flight_assistance';
 import { GameSave, parseGameSave, SaveGameStorage } from './save_game';
 import { TitleCinematicRenderer } from '../rendering/title_cinematic_renderer';
 
@@ -48,7 +49,11 @@ export class ApplicationController {
       if (save) this.startGame(save.seed, save);
     });
     requireElement<HTMLButtonElement>('newGameButton').addEventListener('click', () => {
-      this.storage.clearSession();
+      if (
+        this.storage.loadSession() &&
+        !window.confirm('Replace the current session checkpoint with a new voyage?')
+      )
+        return;
       this.startGame(CONFIG.SEED);
     });
     requireElement<HTMLButtonElement>('importSplashButton').addEventListener('click', () => {
@@ -56,6 +61,13 @@ export class ApplicationController {
     });
     requireElement<HTMLButtonElement>('resumeGameButton').addEventListener('click', () => {
       this.closeGameMenu();
+    });
+    requireElement<HTMLButtonElement>('assistanceButton').addEventListener('click', () => {
+      if (!this.game) return;
+      const index = ASSISTANCE_LEVELS.indexOf(this.game.assistance);
+      this.game.assistance = ASSISTANCE_LEVELS[(index + 1) % ASSISTANCE_LEVELS.length];
+      this.updateAssistanceLabel();
+      this.saveSession(ASSISTANCE_DETAILS[this.game.assistance]);
     });
     requireElement<HTMLButtonElement>('checkpointButton').addEventListener('click', () => {
       this.saveSession('Session checkpoint saved.');
@@ -76,10 +88,10 @@ export class ApplicationController {
     });
     requireElement<HTMLButtonElement>('newGameMenuButton').addEventListener('click', () => {
       if (!window.confirm('Start a new game and replace the current session checkpoint?')) return;
-      this.returnToTitle(true);
+      this.startGame(CONFIG.SEED);
     });
     requireElement<HTMLButtonElement>('titleButton').addEventListener('click', () => {
-      this.returnToTitle(false);
+      this.returnToTitle();
     });
     this.importInput.addEventListener('change', () => {
       void this.importSelectedFile();
@@ -166,10 +178,19 @@ export class ApplicationController {
     if (!this.game || this.menuOpen) return;
     this.game.pauseGame();
     this.menuOpen = true;
+    this.updateAssistanceLabel();
     this.saveSession('Game paused. Session checkpoint current.');
     requireElement<HTMLButtonElement>('loadManualMenuButton').disabled = !this.storage.loadManual();
     this.gameMenu.hidden = false;
     requireElement<HTMLButtonElement>('resumeGameButton').focus();
+  }
+
+  /** Reflect the per-voyage setting, which may have changed on restore or import. */
+  private updateAssistanceLabel(): void {
+    if (!this.game) return;
+    const button = requireElement<HTMLButtonElement>('assistanceButton');
+    button.textContent = 'Assistance: ' + this.game.assistance;
+    button.title = ASSISTANCE_DETAILS[this.game.assistance];
   }
 
   /** Closes the F10 menu and resumes the retained game instance. */
@@ -196,6 +217,7 @@ export class ApplicationController {
     if (!this.game) return;
     try {
       this.storage.saveManual(this.game.createSaveGame());
+      requireElement<HTMLButtonElement>('loadManualMenuButton').disabled = false;
       this.menuMessage.textContent = 'Persistent browser save written.';
     } catch (error) {
       this.menuMessage.textContent = `Save failed: ${formatError(error)}`;
@@ -232,10 +254,9 @@ export class ApplicationController {
     }
   }
 
-  /** Returns to the title screen, optionally clearing the current session checkpoint. */
-  private returnToTitle(clearSession: boolean): void {
-    if (this.game && !clearSession) this.saveSession('');
-    if (clearSession) this.storage.clearSession();
+  /** Return to the title without destroying a previous checkpoint if saving fails. */
+  private returnToTitle(): void {
+    if (this.game) this.saveSession('');
     this.destroyCurrentGame();
     this.gameMenu.hidden = true;
     this.menuOpen = false;
@@ -265,6 +286,7 @@ export class ApplicationController {
       ? (continueButton.dataset.detail ?? '')
       : 'Begin a new voyage into a vast, indifferent galaxy.';
     window.setTimeout(() => {
+      if (this.splash.hidden || this.splash.contains(document.activeElement)) return;
       (session ? continueButton : requireElement<HTMLButtonElement>('newGameButton')).focus();
     }, 1800);
   }

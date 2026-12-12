@@ -1457,6 +1457,7 @@ export class SceneRenderer {
     this.screenBuffer.clear(false);
     this.screenBuffer.occludeScaledGlyphs(0, 0, cols, rows);
     this.drawingContext.drawBox(0, 0, cols, rows, TEXT_PALETTE.cyanBorder, bg, ' ');
+    /** Clip compact headings and details to the interior of the terminal frame. */
     const write = (value: string, y: number, colour: string, thick = false) =>
       this.screenBuffer.drawString(value.slice(0, width), 2, y, colour, bg, thick ? 'thick' : 'thin');
     write(model.title.toUpperCase(), 1, TEXT_PALETTE.textBright, true);

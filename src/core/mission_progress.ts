@@ -46,6 +46,11 @@ export class MissionProgressService {
   private activeMissions: Record<string, StarbaseMission> = {};
   private missionObjectiveProgress: Record<string, string[]> = {};
 
+  /** Onboarding ends on the first contract; it must not restart after a successful claim. */
+  get hasContractHistory(): boolean {
+    return this.acceptedMissionIds.size > 0 || this.completedMissionIds.size > 0;
+  }
+
   /** Reads current ship cargo on demand so sales, transfers and restored hold replacements invalidate delivery readiness. */
   constructor(private readonly cargoItems: () => Readonly<Record<string, number>> = () => ({})) {}
 

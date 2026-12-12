@@ -50,6 +50,7 @@ function fieldCue(
     return { text: 'Withdraw and visit the requested habitat [Esc]', button: 'leave' };
   if (!target) return { text: 'Explore the habitat for a contact' };
   const range = 5 * Math.hypot(field.roverX - target.x, field.roverY - target.y);
+  /** Report the same physical range the chosen field action requires. */
   const approach = (limit: number): FlightCue => ({
     text: `Approach within ${limit} m / now ${range.toFixed(1)} m`,
   });

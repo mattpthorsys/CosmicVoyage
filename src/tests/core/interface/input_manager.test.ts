@@ -13,6 +13,25 @@ function keyEvent(key: string, code: string): KeyboardEvent {
 }
 
 describe('InputManager', () => {
+  it('isolates clicks from pending physical keys and honours a transition that clears held controls', () => {
+    const input = new InputManager();
+    input.startListening();
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN' }));
+      input.dispatchCommand('MOVE_DOWN', () => {
+        expect(input.wasKeyJustPressed('n')).toBe(false);
+        expect(input.wasActionJustPressed('MOVE_DOWN')).toBe(true);
+        expect(input.isActionActive('TARGET_MENU')).toBe(false);
+      });
+      expect(input.wasKeyJustPressed('n')).toBe(true);
+      input.dispatchCommand('QUIT', () => input.clearState());
+      expect(input.wasAnyKeyJustPressed()).toBe(false);
+      expect(input.isActionActive('TARGET_MENU')).toBe(false);
+      expect(input.justPressedActions.size).toBe(0);
+    } finally {
+      input.stopListening();
+    }
+  });
   it('exposes fresh Y/N keys without changing navigation bindings and clears them between frames', () => {
     const input = new InputManager();
     input.startListening();

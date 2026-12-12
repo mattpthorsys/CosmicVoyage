@@ -97,7 +97,8 @@ import {
   QuantitySelectorState,
   setQuantitySelectorValue,
 } from './quantity_selector';
-import { createHelpReferenceLines } from './help_reference';
+import { createContextHelp } from './help_reference';
+import { firstVoyageCue, type FlightAssistance } from './flight_assistance';
 import { getPlanetMapSize, OrbitScreenModel } from './orbit_ui';
 import { createSurfaceScreenLayout } from './surface_ui';
 import {
@@ -496,6 +497,7 @@ export class Game {
   private currentShipCompartmentId: string = 'bridge';
   private autoScannedSystemName: string | null = null;
   private tutorialHintsShown: Set<string> = new Set();
+  assistance: FlightAssistance = 'Guided';
 
   /** Returns the scan service, including for lightweight prototype-based test harnesses. */
   private get scanService(): ScanService {
@@ -1772,15 +1774,6 @@ export class Game {
     fps: 0,
   };
 
-  // Popup State
-  private popupState: 'inactive' | 'opening' | 'active' | 'closing' = 'inactive';
-  private popupContent: string[] | null = null;
-  private popupOpenCloseProgress: number = 0;
-  private popupTextProgress: number = 0;
-  private popupTotalChars: number = 0;
-  private readonly popupAnimationSpeed: number = 5.0; // Controls open/close speed
-  private readonly popupTypingSpeed: number = 80; // Characters per second
-
   // --- Zoom State ---
   private readonly zoomLevels = SYSTEM_ZOOM_LEVELS;
   private currentZoomLevelIndex: number = DEFAULT_SYSTEM_ZOOM_INDEX;
@@ -2254,6 +2247,7 @@ export class Game {
       communications: this._communications?.createSnapshot() ?? createCommunicationsSnapshot(),
       xenobiology: this.xenobiology.createSnapshot(),
       tutorialHintsShown: [...this.tutorialHintsShown],
+      assistance: this.assistance,
     };
   }
 
@@ -2382,6 +2376,7 @@ export class Game {
       this.observatoryService.invalidateInfrastructure();
     if (this.stateManager.state === 'system') this.focusMarkedDestination();
     this.tutorialHintsShown = new Set(save.tutorialHintsShown);
+    this.assistance = save.assistance ?? 'Standard';
     this.flightLog = readFlightLog(save.flightLog);
     this.statusMessage = wasRelocatedFromLegacySystem
       ? 'Legacy voyage loaded. Galactic remapping placed the vessel safely in hyperspace and retired incompatible local records.'
@@ -2544,13 +2539,8 @@ export class Game {
       this.encounterController.reset();
       this.surfaceMode.notifications = [];
     }
-    // Close popups on state change
-    if (this.popupState !== 'inactive') {
-      this.popupState = 'inactive';
-      this.popupContent = null;
-      this.interfaceMode.close('popup');
-      logger.debug('[Game] Closing active popup due to game state change.');
-    }
+    this.commandPalette = undefined;
+
     if (newState === 'planet') {
       this.openSurfaceLandingOperationsMenu();
     }
@@ -2715,10 +2705,16 @@ export class Game {
           `<h>Entered ${system.name}</h>`,
           `System: <hl>${system.architecture.kind}</hl> | Stars: <hl>${stellarSummary}</hl>`,
           `Bodies: <hl>${planetCount}</hl> | Facilities: <hl>${system.stations.map((station) => station.name).join(', ') || 'None detected'}</hl>`,
-          `Tip: <hl>Tab</hl> cycles targets, <hl>Space</hl> toggles commands, <hl>A</hl> approaches target.`,
+          ...(this.assistance !== 'Classic' && !this.tutorialHintsShown.has('system')
+            ? [
+                'Tip: <hl>Tab</hl> cycles targets, <hl>Space</hl> toggles commands, <hl>A</hl> approaches target.',
+              ]
+            : []),
         ]);
+        if (this.assistance !== 'Classic') this.tutorialHintsShown.add('system');
       }
-    } else if (
+    } else if (this.assistance === 'Classic') return;
+    else if (
       newState === 'planet' &&
       this.stateManager.currentPlanet &&
       !this.tutorialHintsShown.has('planet')
@@ -2771,7 +2767,7 @@ export class Game {
     this.forceFullRender = true; // Ensure initial render is complete
     // Initial status update
     if (this.statusMessage === 'Initializing Systems...') {
-      this.statusMessage = 'Welcome to Cosmic Voyage!';
+      this.statusMessage = this.assistance === 'Guided' ? '' : 'Welcome to Cosmic Voyage!';
     }
     this._publishStatusUpdate();
     // Start the loop
@@ -2878,31 +2874,6 @@ export class Game {
     this.animationFrameId = requestAnimationFrame(this._loop.bind(this));
   }
 
-  /** Checks popup state and handles closing input. Returns true if input is blocked. */
-  private _handlePopupInput(): boolean {
-    if (this.popupState === 'active') {
-      if (
-        this.inputManager.wasActionJustPressed('MOVE_LEFT') ||
-        this.inputManager.wasActionJustPressed('MOVE_RIGHT') ||
-        this.inputManager.wasActionJustPressed('LEAVE_SYSTEM') ||
-        this.inputManager.wasActionJustPressed('QUIT') ||
-        this.inputManager.wasActionJustPressed('HELP') ||
-        this.inputManager.wasActionJustPressed('ENTER_SYSTEM')
-      ) {
-        logger.info('[Game:_handlePopupInput] Closing popup via key press.');
-        this.popupState = 'closing';
-        this.forceFullRender = true;
-        this.statusMessage = ''; // Clear scan status
-        return true; // Consume input
-      }
-      return true; // Block other input while active
-    }
-    if (this.popupState === 'opening' || this.popupState === 'closing') {
-      return true; // Block input during animation
-    }
-    return false; // Input not blocked by popup
-  }
-
   /** Handles zoom key presses. Returns true if zoom changed (input consumed). */
   private _handleZoomInput(): boolean {
     const currentState = this.stateManager.state;
@@ -3007,7 +2978,7 @@ export class Game {
     const parent = this.interfaceMode.kind;
     if (
       !['none', 'ship-menu'].includes(parent) ||
-      this.popupState !== 'inactive' ||
+      this.terminalDialog.isOpen ||
       (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen)
     )
       return;
@@ -4041,6 +4012,7 @@ export class Game {
       return true;
     }
 
+    /** Ignore held flight keys when moving the command selection. */
     const pressed = (key: string) => this.inputManager.wasActionJustPressed(key);
     const travel = this.travelMode;
     if (pressed('CYCLE_TARGET') && state === 'system') {
@@ -4051,7 +4023,7 @@ export class Game {
     if (travel.commandMoving) {
       if (pressed('ENTER_SYSTEM')) {
         const primary = this.getPrimaryTravelAction();
-        if (primary) {
+        if (primary && primary.id !== 'leave-system') {
           if (primary.enabled) this.executeCommandBarAction(primary.action);
           else this.statusMessage = primary.reason ?? 'Command unavailable.';
           this.forceFullRender = true;
@@ -4151,7 +4123,6 @@ export class Game {
       'CYCLE_TARGET',
       'TARGET_MENU',
       'SHIP_MENU',
-      'HELP',
       'TOGGLE_PROFILER',
       'APPROACH_TARGET',
     ];
@@ -4164,10 +4135,6 @@ export class Game {
           this.terminalOverlay.clear(); // Clear before adding test message
           this.terminalOverlay.addMessage(`Test message added at ${new Date().toLocaleTimeString()}`);
           return true; // Consume input
-        }
-        if (action === 'HELP') {
-          this._showHelpOverlay();
-          return true;
         }
         if (action === 'TOGGLE_PROFILER') {
           this.profilerVisible = !this.profilerVisible;
@@ -4305,6 +4272,12 @@ export class Game {
       case 'TRAVEL_MOVE':
         this.travelMode.commandMoving = true;
         this.statusMessage = `${this.stateManager.state === 'hyperspace' ? 'Interstellar' : 'Planetary'} movement engaged.`;
+        return;
+      case 'APPROACH_TARGET':
+        this._startApproachAssist();
+        return;
+      case 'CYCLE_TARGET':
+        this._cycleTarget();
         return;
       case 'OPEN_SHIP_MENU':
         this.openShipMenu();
@@ -4573,17 +4546,11 @@ export class Game {
     this.statusMessage = `Approach assist engaged: ${this.getTargetName(target)}.`;
   }
 
-  /** Opens the help overlay at the section relevant to the current mode. */
-  private _showHelpOverlay(): void {
-    const actions = this.getCurrentAvailableActions().filter((action) => action.enabled);
-    const lines = createHelpReferenceLines(this.stateManager.state, actions);
-    this.popupContent = lines;
-    this.popupState = 'opening';
-    this.interfaceMode.open('popup');
-    this.popupOpenCloseProgress = 0;
-    this.popupTextProgress = 0;
-    this.popupTotalChars = lines.reduce((sum, line) => sum + line.length + 1, 0);
-    this.forceFullRender = true;
+  /** Snapshot the active instrument before the paused reference takes over its controls. */
+  private showContextHelp(): void {
+    const bar = this.commandModelWithGuidance(this.getCurrentAvailableActions());
+    const tip = this.getTrackedCue() ?? this.getFirstVoyageCue();
+    this.showTerminalDialog(createContextHelp(bar, tip?.text));
   }
 
   /** Handles movement input and publishes MOVE_REQUESTED event. */
@@ -4713,7 +4680,7 @@ export class Game {
       if (
         !this.inputManager.wasActionJustPressed('GALAXY_MAP') ||
         this.interfaceMode.kind !== 'none' ||
-        this.popupState !== 'inactive'
+        this.terminalDialog.isOpen
       ) {
         return false;
       }
@@ -4786,7 +4753,7 @@ export class Game {
 
   /** Opens the Galaxy instrument from keyboard or command actions without changing physical location. */
   private openGalaxyMap(): void {
-    if (this.interfaceMode.kind !== 'none' || this.popupState !== 'inactive') return;
+    if (this.interfaceMode.kind !== 'none' || this.terminalDialog.isOpen) return;
     this.galaxyMap.reset();
     this.interfaceMode.open('galaxy-map');
     this.travelMode.commandMoving = false;
@@ -4802,7 +4769,7 @@ export class Game {
   /** Opens from travel or Operations without changing the player's physical location. */
   private openObservatory(): void {
     const parent = this.interfaceMode.kind;
-    if (!['none', 'ship-menu'].includes(parent) || this.popupState !== 'inactive') return;
+    if (!['none', 'ship-menu'].includes(parent) || this.terminalDialog.isOpen) return;
     if (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen) return;
     if (this.activeEncounter) return;
     this.observatoryController.open(parent === 'ship-menu' ? 'ship-menu' : 'none');
@@ -4971,7 +4938,7 @@ export class Game {
   /** Opens from a safe parent menu or travel, preserving the parent for Escape. */
   private openScienceLog(): void {
     const kind = this.interfaceMode.kind;
-    if (!['none', 'ship-menu', 'rover-cargo', 'xenobiology'].includes(kind) || this.popupState !== 'inactive')
+    if (!['none', 'ship-menu', 'rover-cargo', 'xenobiology'].includes(kind) || this.terminalDialog.isOpen)
       return;
     if (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen) return;
     if (this.activeEncounter && !['drive', 'menu'].includes(this.encounterController.interaction.kind))
@@ -5065,6 +5032,63 @@ export class Game {
     }
     if (this.inputManager.wasAnyKeyJustPressed()) this.forceFullRender = true;
     return true;
+  }
+
+  /** Resolve the actual hub port, without generating additional systems or overriding an independent mark. */
+  private getFirstVoyageCue(): FlightCue | undefined {
+    if (
+      this.assistance !== 'Guided' ||
+      this._missionProgress?.hasContractHistory ||
+      this._observatoryService?.snapshot.destination
+    )
+      return;
+    const { state, currentSystem: system } = this.stateManager;
+    const port = system?.stations.find((station) => station.kind !== 'automated-depot');
+    const selectedStation = state === 'system' && !!port && this.getSelectedTarget() === port;
+    return firstVoyageCue({
+      state,
+      x: system?.starX ?? this.player.position.worldX,
+      y: system?.starY ?? this.player.position.worldY,
+      station: port?.name,
+      paused: !this.travelMode.commandMoving,
+      selectedStation,
+      dockable: state === 'system' && !!port && this.stateManager.getLandableTarget() === port,
+      approaching:
+        selectedStation && this.travelMode.approachTargetSignature === this.travelMode.currentTargetSignature,
+      section: state === 'starbase' ? this.starbaseMode.sectionId : undefined,
+    });
+  }
+
+  /** Only advise on actions belonging to the visible mode. Results and warnings take precedence. */
+  private commandModelWithGuidance(
+    actions: AvailableAction[],
+    telemetry?: TravelTelemetryModel
+  ): CommandBarModel {
+    const model = this.createCommandBarModel(actions);
+    if (this.assistance === 'Classic') {
+      model.recommendedButtonId = null;
+      return model;
+    }
+    if (
+      this.terminalDialog.isOpen ||
+      this.screenTransition.isActive ||
+      !['none', 'xenobiology'].includes(this.interfaceMode.kind) ||
+      this.travelMode.observeCursor ||
+      this.surfaceMode.scanCursor ||
+      this.surfaceMode.mapExpanded ||
+      this.orbitModeState.dossier.isOpen
+    )
+      return model;
+    const tracked = this.getTrackedCue();
+    const cue = tracked ?? this.getFirstVoyageCue();
+    if (cue) {
+      model.recommendedButtonId = cue.button ?? null;
+      if (telemetry && !telemetry.notification) {
+        telemetry.notification = (tracked ? 'JOB / ' : 'GUIDE / ') + cue.text;
+        telemetry.notificationTone = cue.warning ? 'warning' : 'signal';
+      }
+    }
+    return model;
   }
 
   /** Read live evidence and positions without materialising distant systems or running the haul quote. */
@@ -5166,7 +5190,7 @@ export class Game {
     const kind = this.interfaceMode.kind;
     if (kind !== 'none' && kind !== 'ship-menu' && kind !== 'rover-cargo' && kind !== 'xenobiology') return;
     if (
-      this.popupState !== 'inactive' ||
+      this.terminalDialog.isOpen ||
       (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen)
     )
       return;
@@ -5384,10 +5408,7 @@ export class Game {
   /** Suspend the parent view while browsing, then dispatch the same action as a button click. */
   private handleCommandPalette(action: string): void {
     if (!this.commandPalette) {
-      const model = this.createCommandBarModel(this.getCurrentAvailableActions());
-      const cue = this.getTrackedCue();
-      if (cue && (this.interfaceMode.kind === 'none' || this.interfaceMode.kind === 'xenobiology'))
-        model.recommendedButtonId = cue.button ?? null;
+      const model = this.commandModelWithGuidance(this.getCurrentAvailableActions());
       this.commandPalette = new CommandPalette(model);
     } else {
       const choice = this.commandPalette.input(action, this.renderer.getGridRows());
@@ -5418,6 +5439,10 @@ export class Game {
         )
       )
         this.screenTransition.skip();
+      return;
+    }
+    if (!this.terminalDialog.isOpen && this.inputManager.wasActionJustPressed('HELP')) {
+      this.showContextHelp();
       return;
     }
     // A prepared transfer freezes funds too; other menus retain the global playtest shortcut.
@@ -5458,10 +5483,6 @@ export class Game {
     if (this._handleQuantitySelectorInput()) {
       this._publishStatusUpdate();
       return;
-    }
-    // 1. Check Popups (blocks other input if active or animating)
-    if (this._handlePopupInput()) {
-      return; // Input consumed by popup
     }
     // The dossier owns all keys, including shortcuts for other instruments.
     if (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen) {
@@ -6332,7 +6353,7 @@ export class Game {
         this.forceFullRender = true;
       return;
     }
-    let blockGameUpdates = this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen;
+    const blockGameUpdates = this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen;
     if (this.activeEncounter) {
       if (this.encounterController.reveal.update(this.currentVisualDeltaSeconds || deltaTime))
         this.forceFullRender = true;
@@ -6346,45 +6367,6 @@ export class Game {
     }
     if (!this.isGameClockPaused()) {
       this.gameClockElapsedSeconds += frameToSimulatedSeconds(deltaTime);
-    }
-
-    // --- Update Popup Animation ---
-    switch (this.popupState) {
-      case 'opening':
-        this.popupOpenCloseProgress += this.popupAnimationSpeed * deltaTime;
-        if (this.popupOpenCloseProgress >= 1) {
-          this.popupOpenCloseProgress = 1;
-          this.popupState = 'active';
-          logger.debug('[Game:_update] Popup finished opening.');
-        }
-        this.forceFullRender = true; // Need render update during animation
-        blockGameUpdates = true; // Block game logic while animating
-        break;
-      case 'active':
-        // Update typing effect if content exists
-        if (this.popupContent && this.popupTextProgress < this.popupTotalChars) {
-          this.popupTextProgress += this.popupTypingSpeed * deltaTime;
-          this.popupTextProgress = Math.min(this.popupTotalChars, Math.floor(this.popupTextProgress));
-          this.forceFullRender = true; // Need render update for typing
-        }
-        // Don't block game updates once fully open and typed? Or keep blocking? Let's keep blocking for now.
-        blockGameUpdates = true;
-        break;
-      case 'closing':
-        this.popupOpenCloseProgress -= this.popupAnimationSpeed * deltaTime;
-        if (this.popupOpenCloseProgress <= 0) {
-          this.popupOpenCloseProgress = 0;
-          this.popupState = 'inactive';
-          this.popupContent = null; // Clear content when closed
-          this.interfaceMode.close('popup');
-          logger.debug('[Game:_update] Popup finished closing.');
-        }
-        this.forceFullRender = true; // Need render update during animation
-        blockGameUpdates = true; // Block game logic while animating
-        break;
-      case 'inactive':
-        // Do nothing related to popup
-        break;
     }
 
     // --- Update Terminal Overlay ---
@@ -6411,7 +6393,7 @@ export class Game {
       );
     }
 
-    // --- Update Core Game Logic (if not blocked by popup) ---
+    // --- Update Core Game Logic (unless the dossier has paused the orbit) ---
     if (!blockGameUpdates) {
       try {
         const currentState = this.stateManager.state;
@@ -6822,7 +6804,7 @@ export class Game {
     return (
       this.stateManager.state !== 'starbase' &&
       this.stateManager.state !== 'orbit' &&
-      this.popupState === 'inactive' &&
+      !this.terminalDialog.isOpen &&
       !this.targetMenuOpen &&
       !this.roverCargoOpen &&
       !this.surfaceLegendOpen &&
@@ -9547,15 +9529,6 @@ export class Game {
           );
           if (modal) this.renderer.drawTextModalTable(modal);
         }
-        if (this.popupState !== 'inactive') {
-          this.renderer.drawPopup(
-            this.popupContent,
-            this.popupState,
-            this.popupOpenCloseProgress,
-            this.popupTextProgress
-          );
-        }
-
         if (this.targetMenuOpen) {
           this.renderer.drawTextModalTable(this.createTargetMenuModel());
         }
@@ -9744,7 +9717,6 @@ export class Game {
       Boolean(this.activeEncounter) ||
       this.stateManager.state === 'starbase' ||
       (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen) ||
-      this.popupState !== 'inactive' ||
       this.targetMenuOpen ||
       this.galaxyMapOpen ||
       this.shipMenuOpen ||
@@ -9762,7 +9734,6 @@ export class Game {
       this.forceFullRender ||
       this.interfaceMode.is('ship-repairs') ||
       this.interfaceMode.is('depot-service') ||
-      this.popupState !== 'inactive' ||
       this.shipMenuOpen ||
       this.roverCargoOpen ||
       this.surfaceLegendOpen ||
@@ -10043,14 +10014,6 @@ export class Game {
     const terminalForeground =
       this.interfaceMode.is('haul-manifest') || this.terminalDialog.isOpen || this.screenTransition.isActive;
     const telemetry = terminalForeground ? undefined : this.createTravelTelemetry(currentCargoTotal);
-    const cue =
-      !terminalForeground && (this.interfaceMode.kind === 'none' || this.interfaceMode.kind === 'xenobiology')
-        ? this.getTrackedCue()
-        : undefined;
-    if (telemetry && cue && !telemetry.notification) {
-      telemetry.notification = 'JOB / ' + cue.text;
-      telemetry.notificationTone = cue.warning ? 'warning' : 'signal';
-    }
     const hasStarbase = !terminalForeground && this.stateManager.state === 'starbase';
 
     const actions = this.getCurrentAvailableActions();
@@ -10058,9 +10021,8 @@ export class Game {
       actions,
       primaryActionId: this.choosePrimaryAction(actions)?.id,
       targetName: this.getCommandStripTargetName(),
-      commandBar: this.createCommandBarModel(actions),
+      commandBar: this.commandModelWithGuidance(actions, telemetry),
     };
-    if (cue) commandUpdate.commandBar.recommendedButtonId = cue.button ?? null;
     commandUpdate.commandBar =
       this.commandPalette?.bar() ?? compactCommands(commandUpdate.commandBar, this.renderer.getGridCols());
     const statusSignature = JSON.stringify({ terminalForeground, hasStarbase, telemetry });
@@ -10539,7 +10501,7 @@ export class Game {
     if (this.surfaceLegendOpen) return menuCommands('surface icons');
     if (this.targetMenuOpen) return menuCommands('navigation', 'Approach');
     if (this.galaxyMapOpen) return cursorCommands('galaxy');
-    if (this.interfaceMode.is('popup') || this.surfaceMode.mapExpanded)
+    if (this.surfaceMode.mapExpanded)
       return { context: 'display', buttons: [commandButton('return', 'Back', 'QUIT', { key: 'Esc' })] };
     if (this.travelMode.observeCursor || this.surfaceMode.scanCursor)
       return cursorCommands('reticle', 'Scan');
@@ -10612,7 +10574,9 @@ export class Game {
   /** Returns default travel command index. */
   private getDefaultTravelCommandIndex(): number {
     const commands = this.getSelectableTravelCommandButtons();
-    const situationalIndex = commands.findIndex((button) => button.tone === 'green');
+    const situationalIndex = commands.findIndex(
+      (button) => button.tone === 'green' && button.id !== 'leave-system'
+    );
     return situationalIndex >= 0 ? situationalIndex : this.getTravelMoveCommandIndex();
   }
 
@@ -10739,6 +10703,17 @@ export class Game {
           key: CONFIG.KEY_BINDINGS.TARGET_MENU,
           detail: 'Open local navigation target list.',
         }),
+        commandButton('cycle-target', 'Next target', 'CYCLE_TARGET', { key: 'Tab' }),
+        ...actions
+          .filter((action) => action.id === 'approach-target')
+          .map((action) =>
+            commandButton('approach', 'Approach', 'APPROACH_TARGET', {
+              key: 'A',
+              enabled: action.enabled,
+              blockedReason: action.reason,
+              detail: `Approach ${action.targetName ?? 'the selected body'} / arrows cancel.`,
+            })
+          ),
         commandButton('communications', 'Comms', 'COMMUNICATIONS', {
           key: CONFIG.KEY_BINDINGS.COMMUNICATIONS,
         }),

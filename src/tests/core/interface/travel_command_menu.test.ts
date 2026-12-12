@@ -79,6 +79,31 @@ function createPlanetTarget(name = 'Remote I'): Planet {
 }
 
 describe('travel command menu', () => {
+  it('reserves departure at the system edge for an explicit choice, never a stray Enter', () => {
+    const game = createTravelHarness('system', 'ENTER_SYSTEM');
+    game.getCurrentAvailableActions = () => [
+      { id: 'leave-system', action: 'LEAVE_SYSTEM', label: 'Leave system', enabled: true, key: 'Backspace' },
+    ];
+    game.executeCommandBarAction = vi.fn();
+    game._handleTravelCommandInput();
+    expect(game.executeCommandBarAction).not.toHaveBeenCalled();
+    expect(game.travelCommandMoving).toBe(false);
+    expect(game.getSelectedTravelCommandId()).toBe('move');
+  });
+  it('suppresses unsolicited tips in Classic while keeping the same player commands', () => {
+    const game = createTravelHarness('hyperspace', 'NONE');
+    const telemetry: { notification?: string } = {};
+    game.assistance = 'Guided';
+    game.orbitModeState.dossier.close();
+    const guided = game.commandModelWithGuidance([], telemetry);
+    expect(telemetry.notification).toContain('GUIDE / Tap Right');
+    game.assistance = 'Classic';
+    const quiet = {};
+    const classic = game.commandModelWithGuidance([], quiet);
+    expect(quiet).toEqual({});
+    expect(classic.recommendedButtonId).toBeNull();
+    expect(classic.buttons).toEqual(guided.buttons);
+  });
   it.each(['hyperspace', 'system'] as const)(
     'keeps Operations selectable and its hotkey usable while %s travel is paused',
     (state) => {

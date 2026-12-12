@@ -13,6 +13,7 @@ export function compactCommands(model: CommandBarModel, columns: number): Comman
   const all = orderedCommands(model);
   const limit = Math.max(18, columns - 2);
   const maxButtons = limit < 32 ? 3 : limit < 58 ? 4 : limit < 84 ? 6 : 7;
+  /** Reserve cells for the key brackets and spacing as well as the label. */
   const width = (item: CommandBarButton) => item.label.length + (item.key ? item.key.length + 3 : 0) + 3;
   if (all.length <= maxButtons && (all.length <= 2 || all.reduce((n, item) => n + width(item), 0) <= limit))
     return model;
@@ -63,6 +64,7 @@ export class CommandPalette {
   readonly items: CommandBarButton[];
   selection: number;
   offset = 0;
+  /** Start with the parent's keyboard selection before considering a suggestion. */
   constructor(readonly source: CommandBarModel) {
     this.items = orderedCommands(source);
     const selected = source.selectedButtonId ?? recommendedCommand(source)?.id;

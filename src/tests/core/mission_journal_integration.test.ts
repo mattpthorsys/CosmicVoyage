@@ -135,6 +135,27 @@ function harness() {
 }
 
 describe('mission journal Game integration', () => {
+  it('pauses a journal in place for contextual help, without passing the closing key to its parent', () => {
+    const { game, journal, actions, owner, input } = harness();
+    Object.assign(game, {
+      getCurrentAvailableActions: () => [],
+      terminalOverlay: { clear: vi.fn() },
+      astrometricOverlay: { clear: vi.fn() },
+    });
+    Object.assign(input, { wasKeyJustPressed: () => false });
+    game.openMissionJournal();
+    journal.reveal.complete();
+    actions.add('HELP');
+    game._processInput();
+    expect(game.createCommandBarModel([]).context).toBe('reference');
+    game._update(1);
+    expect(game.gameClockElapsedSeconds).toBe(123);
+    actions.add('QUIT');
+    game._processInput();
+    expect(owner.kind).toBe('mission-journal');
+    expect(game.createCommandBarModel([]).context).toBe('mission journal');
+    expect(actions.size).toBe(0);
+  });
   it('resolves a recorded moon, refuses adjacent slots and redirects ready contracts to the issuer', () => {
     const { mission, moon, game } = harness();
     const system = game.stateManager.currentSystem;

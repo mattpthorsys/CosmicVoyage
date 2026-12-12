@@ -94,6 +94,9 @@
       .app-panel {
         position: relative;
         width: min(620px, calc(100vw - 48px));
+        max-height: calc(100dvh - 20px);
+        overflow-y: auto;
+        scrollbar-color: #006a6a #001010;
         border-top: 1px solid #006a6a;
         border-bottom: 1px solid #003c3c;
         background: rgba(0, 5, 6, 0.88);
@@ -180,7 +183,8 @@
         padding: 10px 22px;
         font: inherit;
         text-align: left;
-        letter-spacing: 0.035em;
+        letter-spacing: 0;
+        cursor: pointer;
       }
       .app-actions button::before {
         content: '[ ] ';
@@ -199,6 +203,34 @@
       }
       .app-actions button:disabled {
         color: #294842;
+        cursor: default;
+      }
+      #gameMenu .app-subtitle,
+      #gameMenu .app-message,
+      #gameMenu .app-hint {
+        font-family: 'PxPlus_IBM_CGAthin', 'Courier New', Courier, monospace;
+        letter-spacing: 0;
+      }
+      #gameMenu .app-hint {
+        color: #67a79a;
+      }
+      @media (max-height: 680px) {
+        .app-panel {
+          padding: 12px 0;
+        }
+        .app-actions button {
+          padding-block: 6px;
+        }
+        .app-subtitle {
+          display: none;
+        }
+        .app-actions,
+        .app-hint {
+          margin-top: 6px;
+        }
+        .app-message {
+          margin-bottom: 0;
+        }
       }
       .menu-key {
         color: #a5a533;
@@ -438,10 +470,11 @@
           <div class="app-bearing"><span class="menu-key">F10</span><br />RETURN</div>
         </header>
         <div class="app-copy">
-          <p id="gameMenuMessage" class="app-message">Game paused.</p>
+          <p id="gameMenuMessage" class="app-message" role="status">Game paused.</p>
         </div>
         <div class="app-actions">
           <button id="resumeGameButton" type="button">Resume</button>
+          <button id="assistanceButton" type="button">Assistance: Guided</button>
           <button id="checkpointButton" type="button">Save Session Checkpoint</button>
           <button id="saveManualButton" type="button">Save to Browser</button>
           <button id="loadManualMenuButton" type="button">Load Browser Save</button>

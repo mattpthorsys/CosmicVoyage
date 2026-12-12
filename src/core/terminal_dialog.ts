@@ -1,11 +1,11 @@
 import type { InputManager } from './input_manager';
-import { commandButton, type CommandBarModel } from './command_bar';
+import { commandButton, menuCommands, type CommandBarModel } from './command_bar';
 import { wrapDashboardLines, type TextDashboardLine } from './text_ui';
 
 export interface TerminalDialogSpec<Intent> {
   readonly title: string;
   readonly lines: readonly TextDashboardLine[];
-  readonly kind: 'confirmation' | 'message' | 'progress';
+  readonly kind: 'confirmation' | 'message' | 'progress' | 'reference';
   readonly intent?: Intent;
   readonly dismissIntent?: Intent;
   readonly defaultYes?: boolean;
@@ -67,6 +67,7 @@ export class TerminalDialog<Intent> {
     if (input.wasKeyJustPressed('y')) return this.action('DIALOG_YES', model);
     if (input.wasKeyJustPressed('n')) return this.action('DIALOG_NO', model);
     for (const action of [
+      'HELP',
       'DIALOG_YES',
       'DIALOG_NO',
       'QUIT',
@@ -95,6 +96,7 @@ export class TerminalDialog<Intent> {
         this.selectedYes &&
         (action === 'ENTER_SYSTEM' || action === 'PRIMARY_ACTION'));
     const dismiss =
+      (action === 'HELP' && spec.kind === 'reference') ||
       ['DIALOG_NO', 'QUIT', 'LEAVE_SYSTEM'].includes(action) ||
       action === 'ENTER_SYSTEM' ||
       action === 'PRIMARY_ACTION';
@@ -155,6 +157,7 @@ export class TerminalDialog<Intent> {
   /** Publishes explicit Yes/No choices, or one acknowledgement for a persistent notice. */
   createCommandBar(): CommandBarModel {
     const spec = this.spec;
+    if (spec?.kind === 'reference') return menuCommands('reference');
     const confirmation = spec?.kind === 'confirmation';
     return {
       context: spec?.title ?? 'terminal',

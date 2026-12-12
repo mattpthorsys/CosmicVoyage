@@ -18,7 +18,8 @@ export class InputManager {
   // Set of actions that became active *this frame* (cleared each update)
   public justPressedActions: Set<string> = new Set();
   private keyJustPressed = false;
-  private readonly justPressedKeys = new Set<string>();
+  private justPressedKeys = new Set<string>();
+  private clearRevision = 0;
   private isListening: boolean = false;
   // Memoized mapping from key codes to action names for faster lookups
   private keyToActionMap: Map<string, string> = new Map();
@@ -98,6 +99,7 @@ export class InputManager {
    * Called when stopping listening or manually resetting state.
    */
   clearState(): void {
+    this.clearRevision++;
     logger.debug('[InputManager] Clearing keys pressed and action states.');
     this.keysPressed.clear();
     this.activeActions.clear();
@@ -147,18 +149,25 @@ export class InputManager {
 
   /** Run a pointer command as a single fresh key, independent of any held flight controls. */
   dispatchCommand(action: string, handle: () => void): void {
+    const revision = this.clearRevision;
+    const physical = this.justPressedKeys;
     const pending = this.justPressedActions;
     const active = this.activeActions;
     const fresh = this.keyJustPressed;
     this.justPressedActions = new Set([action]);
+    this.justPressedKeys = new Set();
     this.activeActions = new Set();
     this.keyJustPressed = true;
     try {
       handle();
     } finally {
-      this.justPressedActions = pending;
-      this.activeActions = active;
-      this.keyJustPressed = fresh;
+      // A transition can clear all held keys. Restoring them would send input into the next screen.
+      if (this.clearRevision === revision) {
+        this.justPressedActions = pending;
+        this.justPressedKeys = physical;
+        this.activeActions = active;
+        this.keyJustPressed = fresh;
+      }
     }
   }
 

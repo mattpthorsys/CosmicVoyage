@@ -7,6 +7,7 @@ import type {
 } from './components';
 import type { CrewMember } from './crew';
 import { readFlightLog, type FlightReceipt } from './flight_log';
+import { ASSISTANCE_LEVELS, type FlightAssistance } from './flight_assistance';
 import type { GameState } from './game_state_manager';
 import type { ScanMissionObjective, StarbaseMission } from './mission_board';
 import type { ShipModificationState } from './ship_modifications';
@@ -313,6 +314,7 @@ export interface GameSaveV25 extends Omit<GameSaveV24, 'version'> {
   version: 25;
   trackedMissionId?: string | null;
   flightLog?: FlightReceipt[];
+  assistance?: FlightAssistance;
   communications: CommunicationsSnapshot;
 }
 
@@ -586,6 +588,7 @@ export function parseGameSave(value: string | unknown): GameSave {
   validateStringArray(save.completedMissionIds, 'completed mission ids');
   validateStringArray(save.tutorialHintsShown, 'tutorial hints');
   if (save.flightLog !== undefined) save.flightLog = readFlightLog(save.flightLog);
+  if (save.assistance !== undefined && !ASSISTANCE_LEVELS.includes(save.assistance)) delete save.assistance;
   validateMissionProgress(save);
   assertFiniteNumber(save.bulkAdvanceSeconds, 'bulk advance seconds');
   if (save.bulkAdvanceSeconds < 0 || save.bulkAdvanceSeconds > save.gameClockElapsedSeconds)

@@ -72,6 +72,19 @@ export function drawTerminalDialog(buffer: ScreenBuffer, model: TerminalDialogMo
       model.selectedYes ? CONFIG.DEFAULT_BG_COLOUR : TEXT_PALETTE.cyan,
       'thick'
     );
+  } else if (model.kind === 'reference') {
+    buffer.drawString('ESC', x + 3, choiceY, TEXT_PALETTE.cyan, CONFIG.DEFAULT_BG_COLOUR, 'thick');
+    buffer.drawString(' back', x + 6, choiceY, TEXT_PALETTE.text, CONFIG.DEFAULT_BG_COLOUR, 'thin');
+    const position = `${model.viewOffset + 1}-${model.viewOffset + model.lines.length}/${model.lineCount}`;
+    if (model.width >= position.length + 16)
+      buffer.drawString(
+        position,
+        x + model.width - position.length - 3,
+        choiceY,
+        TEXT_PALETTE.cyan,
+        CONFIG.DEFAULT_BG_COLOUR,
+        'thin'
+      );
   } else {
     buffer.drawString('ENTER', x + 3, choiceY, TEXT_PALETTE.cyan, CONFIG.DEFAULT_BG_COLOUR, 'thick');
     buffer.drawString(
