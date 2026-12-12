@@ -32,6 +32,13 @@ import { SurveyDataService } from './survey_data_service';
 import { createSurveyDataSnapshot, parseSurveyAddress, type SurveyUploadQuote } from './survey_data_types';
 import { recordLocalSurvey } from './survey_observations';
 import { FrontierCatalogue } from './frontier_catalogue';
+import {
+  appendReceipt,
+  readFlightLog,
+  withReceipt,
+  type FlightReceipt,
+  type ReceiptChannel,
+} from './flight_log';
 import { FrontierTerminal, frontierLine, type FrontierTerminalEntry } from './frontier_terminal';
 import {
   createSurveyUploadEntries,
@@ -45,6 +52,7 @@ import { createCommunicationsEntries } from './communications_console';
 import { materializeHaulSites } from './haul_sites';
 import {
   commitHaulChange,
+  type PreparedHaulChange,
   prepareHaulCommissioning,
   prepareCommissioningRefill,
 } from './heavy_haul_commissioning';
@@ -129,6 +137,7 @@ import { HeavyHaulOffers, type HaulOfferWorld } from './heavy_haul_offers';
 import { selectStationMissionOffers } from './station_mission_offers';
 import {
   HaulManifest,
+  formatHaulDuration,
   type HaulManifestAction,
   type HaulManifestData,
   type HaulManifestStage,
@@ -462,6 +471,28 @@ export class Game {
   private static readonly STARBASE_ALERT_RENDER_INTERVAL_MS = 450;
   private static readonly OVERLAY_RENDER_INTERVAL_MS = 1000 / 60;
   private gameClockElapsedSeconds: number = 0;
+  private flightLog: FlightReceipt[] = [];
+
+  /** Identify the transaction site without opening any menus or generating a world. */
+  private get receiptPlace(): string {
+    return (
+      this.stateManager.currentStarbase?.name ??
+      this.stateManager.currentPlanet?.name ??
+      this.stateManager.currentSystem?.name ??
+      'Hyperspace'
+    );
+  }
+
+  /** Only successful actions call this. UI notices and changing telemetry are not history. */
+  private recordReceipt(channel: ReceiptChannel, message: string): void {
+    this.flightLog = appendReceipt(
+      this.flightLog,
+      this.gameClockElapsedSeconds ?? 0,
+      channel,
+      this.receiptPlace,
+      message
+    );
+  }
   private currentShipCompartmentId: string = 'bridge';
   private autoScannedSystemName: string | null = null;
   private tutorialHintsShown: Set<string> = new Set();
@@ -931,15 +962,14 @@ export class Game {
     const result =
       action === 'deploy'
         ? this.deployHaulInstallation()
-        : commitHaulChange(
+        : this.commitLoggedHaulChange(
             prepareHaulLifecycle(
               this.createSaveGame(),
               action === 'accept' ? { kind: 'accept', mission } : { kind: action },
               this.stateManager.currentSystem,
               this.haulJourneyWorld
             ),
-            this.journeyCheckpointWriter,
-            (save) => this.applyHaulChange(save)
+            mission.title
           );
     this.refreshHaulActionResult(mission, action, result);
     this.showTerminalDialog(createHaulResultDialog(mission, action, result));
@@ -1011,7 +1041,16 @@ export class Game {
     }
     if (event?.kind === 'commit') {
       if ('kind' in event.intent) {
-        const journey = event.intent.journey;
+        const source = event.intent.journey;
+        const journey = {
+          ...source,
+          save: withReceipt(
+            source.save,
+            'HAUL',
+            source.system.name,
+            `Returned to ${source.route.stationName} / ${formatHaulDuration(source.quote.durationSeconds)} elapsed.`
+          ),
+        };
         const result = commitPreparedHomeboundJourney(journey, this.journeyCheckpointWriter, (arrival) => {
           this.applyHaulArrival(arrival);
           const port = arrival.system.stations.find((station) => station.id === arrival.stationId);
@@ -1125,7 +1164,13 @@ export class Game {
     readonly ok: boolean;
     readonly message: string;
   } {
-    const result = commitPreparedHaulJourney(prepared, this.journeyCheckpointWriter, (journey) =>
+    const save = withReceipt(
+      prepared.save,
+      'HAUL',
+      prepared.system.name,
+      `Tow arrived at ${prepared.system.name} / ${formatHaulDuration(prepared.quote.durationSeconds)} elapsed. Deployment pending.`
+    );
+    const result = commitPreparedHaulJourney({ ...prepared, save }, this.journeyCheckpointWriter, (journey) =>
       this.applyHaulArrival(journey)
     );
     this.statusMessage = result.message;
@@ -1136,6 +1181,7 @@ export class Game {
   /** Applies an already validated, durable checkpoint; no world generation or further resource calculations occur here. */
   private applyHaulArrival(journey: Pick<PreparedHaulJourney, 'save' | 'system' | 'position'>): void {
     const save = journey.save;
+    this.flightLog = readFlightLog(save.flightLog);
     const previousFuel = this.player.resources.fuel;
     this.gameClockElapsedSeconds = save.gameClockElapsedSeconds;
     this.bulkAdvanceSeconds = save.bulkAdvanceSeconds;
@@ -1181,10 +1227,9 @@ export class Game {
     const system = this.stateManager.currentSystem;
     if (!system) return { ok: false, message: 'Deployment requires the contracted destination system.' };
     const missionId = this.heavyHaulService.createSnapshot().activeTow?.missionId;
-    const result = commitHaulChange(
+    const result = this.commitLoggedHaulChange(
       prepareHaulCommissioning(this.createSaveGame(), system),
-      this.journeyCheckpointWriter,
-      (save) => this.applyHaulChange(save)
+      missionId && this.missionProgress.getMission(missionId)?.title
     );
     if (result.ok && missionId) {
       // Replace the retired deployment marker with the delivered station for the next docking action.
@@ -1196,8 +1241,19 @@ export class Game {
     return result;
   }
 
+  /** Put history inside the same checkpoint as the escrow, never before the write succeeds. */
+  private commitLoggedHaulChange(change: PreparedHaulChange, title?: string) {
+    if (!change.ok) return change;
+    const message = title ? `${title}: ${change.message}` : change.message;
+    const save = withReceipt(change.save, 'HAUL', this.receiptPlace, message);
+    return commitHaulChange({ ...change, save }, this.journeyCheckpointWriter, (snapshot) =>
+      this.applyHaulChange(snapshot)
+    );
+  }
+
   /** Applies a validated haul checkpoint without repeating payment, refuelling or world generation. */
   private applyHaulChange(save: GameSave): void {
+    this.flightLog = readFlightLog(save.flightLog);
     const credits = this.player.resources.credits;
     const fuel = this.player.resources.fuel;
     this.missionProgress.restoreSnapshot(save);
@@ -1468,6 +1524,15 @@ export class Game {
                 }
               : undefined;
           if (result.evidence) {
+            if (
+              result.evidence.collected ||
+              (result.evidence.level === 3 &&
+                (this.xenobiology.evidence(result.evidence.species.id)?.level ?? 0) < 3)
+            )
+              this.recordReceipt(
+                'SCIENCE',
+                `${result.evidence.species.name}: ${result.message} Site ${field.site.x},${field.site.y}.`
+              );
             this.xenobiology.observe(result.evidence.species, result.evidence.level, origin);
             this.missionProgress.recordBiologicalEvidence(
               result.evidence.species.id,
@@ -1626,6 +1691,7 @@ export class Game {
         hold.specimens = (hold.specimens ?? []).filter((item) => item.id !== container.id);
     this.player.resources.credits += credits;
     this.statusMessage = this.starbaseMode.alert = `Research accepted: ${species.name}. Award ${credits} Cr.`;
+    this.recordReceipt('SCIENCE', this.statusMessage);
     eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
       newCredits: this.player.resources.credits,
       amountChanged: credits,
@@ -1651,6 +1717,7 @@ export class Game {
     this.player.resources.credits -= cost;
     this.player.terrainVehicle.integrity = 100;
     this.statusMessage = `Rover integrity restored. Cost ${cost} Cr.`;
+    if (cost > 0) this.recordReceipt('SERVICE', this.statusMessage);
     eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
       newCredits: this.player.resources.credits,
       amountChanged: -cost,
@@ -2159,6 +2226,7 @@ export class Game {
       version: SAVE_GAME_VERSION,
       generationVersion: CONFIG.GALAXY_MODEL_VERSION,
       savedAt: new Date().toISOString(),
+      flightLog: readFlightLog(this.flightLog),
       seed: this.gameSeedPRNG.getInitialSeed(),
       gameClockElapsedSeconds: this.gameClockElapsedSeconds,
       bulkAdvanceSeconds: this.bulkAdvanceSeconds ?? 0,
@@ -2314,6 +2382,7 @@ export class Game {
       this.observatoryService.invalidateInfrastructure();
     if (this.stateManager.state === 'system') this.focusMarkedDestination();
     this.tutorialHintsShown = new Set(save.tutorialHintsShown);
+    this.flightLog = readFlightLog(save.flightLog);
     this.statusMessage = wasRelocatedFromLegacySystem
       ? 'Legacy voyage loaded. Galactic remapping placed the vessel safely in hyperspace and retired incompatible local records.'
       : isLegacyGalaxyMigration
@@ -3166,7 +3235,7 @@ export class Game {
       return;
     const result = this.surveyData.upload(quote, this.player, (outcome) => {
       if (!this.journeyCheckpointWriter) return;
-      const save = this.createSaveGame();
+      const save = withReceipt(this.createSaveGame(), 'SCIENCE', this.receiptPlace, outcome.message);
       this.journeyCheckpointWriter({
         ...save,
         surveyData: outcome.surveyData,
@@ -3174,6 +3243,7 @@ export class Game {
       });
     });
     this.frontierTerminal.notice = this.statusMessage = this.starbaseMode.alert = result.message;
+    if (result.ok) this.recordReceipt('SCIENCE', result.message);
     if (result.ok)
       eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
         newCredits: this.player.resources.credits,
@@ -3255,7 +3325,7 @@ export class Game {
       return;
     const result = this.depotService.purchase(quote, (outcome) => {
       if (!this.journeyCheckpointWriter) return;
-      const save = this.createSaveGame();
+      const save = withReceipt(this.createSaveGame(), 'SERVICE', this.receiptPlace, outcome.message);
       this.journeyCheckpointWriter({
         ...save,
         player: { ...save.player, ...outcome.player },
@@ -3265,6 +3335,7 @@ export class Game {
     });
     this.depotConsole.notice = this.statusMessage = this.starbaseMode.alert = result.message;
     this.depotConsole.noticeTone = result.ok ? 'green' : 'red';
+    if (result.ok) this.recordReceipt('SERVICE', result.message);
     this.publishCommerceEffects(result.effects);
     for (const [elementKey, amountRemoved] of Object.entries(result.cargoConsumed))
       eventManager.publish(GameEvents.PLAYER_CARGO_REMOVED, { elementKey, amountRemoved });
@@ -3317,6 +3388,7 @@ export class Game {
       this.shipRepairConsole.notice = this.statusMessage = result.message;
       this.shipRepairConsole.noticeTone = result.ok ? 'green' : 'red';
       if (result.ok) {
+        this.recordReceipt('SERVICE', result.message);
         this.shipRepairConsole.selectedTarget = 'all';
         this.shipRepairConsole.viewOffset = 0;
         eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
@@ -7981,8 +8053,20 @@ export class Game {
       this.openScienceLog();
       return;
     }
-    if (row.id === 'missions' || (this.shipOperations.section === 'log' && row.id === '007')) {
+    if (row.id === 'missions' || (this.shipOperations.section === 'log' && row.id === 'log:007')) {
       this.openMissionJournal();
+      return;
+    }
+    if (this.shipOperations.section === 'log') {
+      this.showTerminalDialog({
+        kind: 'message',
+        title: `SHIP LOG / ${row.cells[1]}`,
+        lines: [
+          frontierLine(row.detail ?? '', 'cyan'),
+          frontierLine(''),
+          frontierLine(row.cells[3], 'bright'),
+        ],
+      });
       return;
     }
     if (this.shipOperations.section === 'main') {
@@ -8192,10 +8276,10 @@ export class Game {
       case 'log':
         return {
           title: 'Ship Log',
-          subtitle: 'Chronicle, fixes, anomalies, and watch notes recorded by ship systems.',
+          subtitle: 'Latest receipts first / Live ship readings below.',
           columns: ['LOG', 'CHANNEL', 'STATE', 'ENTRY'],
           widths: [8, 12, 13, 55],
-          footer: [`Up/Down inspect  PageUp/PageDown scroll  ${backHint}`],
+          footer: [`Enter open  PageUp/PageDown scroll  ${backHint}`],
         };
       case 'rover':
         return {
@@ -8716,7 +8800,16 @@ export class Game {
 
   /** Returns ship log menu rows. */
   private getShipLogMenuRows(): TextTableRow[] {
-    const rows: TextTableRow[] = [];
+    const rows: TextTableRow[] = (this.flightLog ?? []).map((receipt, index) => {
+      const date = this.getGameDateTimeLabel(receipt.at);
+      return this.createShipLogRow(
+        `R${String(index + 1).padStart(2, '0')}`,
+        receipt.channel,
+        date.slice(0, 11),
+        receipt.message,
+        `${date} / ${receipt.place}`
+      );
+    });
     const state = this.stateManager.state;
     const system = this.stateManager.currentSystem;
     const planet = this.stateManager.currentPlanet;
@@ -8823,21 +8916,16 @@ export class Game {
       )
     );
 
-    if (this.statusMessage) {
-      rows.push(
-        this.createShipLogRow(
-          '008',
-          'ALERT',
-          /error|fail|cannot/i.test(this.statusMessage) ? 'CAUTION' : 'NOTE',
-          this.statusMessage,
-          'Most recent bridge status line preserved for context.'
-        )
-      );
-    } else {
-      rows.push(
-        this.createShipLogRow('008', 'ALERT', 'CLEAR', 'No unresolved bridge alert.', 'Normal operations.')
-      );
-    }
+    const damaged = createRepairQuotes(this.player, false).some((quote) => quote.cost > 0);
+    rows.push(
+      this.createShipLogRow(
+        '008',
+        'ALERT',
+        damaged ? 'CAUTION' : 'CLEAR',
+        damaged ? 'Repairs available. Visit Shipyard at a staffed port.' : 'No outstanding ship repairs.',
+        'Current maintenance status.'
+      )
+    );
 
     return rows;
   }
@@ -8854,7 +8942,6 @@ export class Game {
       id: `log:${id}`,
       cells: [id, channel, state, entry],
       detail,
-      disabled: true,
       cellTones: ['muted', this.getShipLogChannelTone(channel), this.getShipLogStateTone(state), 'bright'],
       detailTone: this.getShipLogStateTone(state) === 'red' ? 'red' : 'cyan',
     };
@@ -8876,9 +8963,10 @@ export class Game {
 
   /** Returns ship log summary. */
   private getShipLogSummary(): string {
-    const alerts = this.statusMessage ? 'watch note' : 'nominal';
-    const missionCount = this.missionProgress.getActiveCount();
-    return missionCount > 0 ? `${missionCount} mission${missionCount === 1 ? '' : 's'} | ${alerts}` : alerts;
+    const count = this.flightLog?.length ?? 0;
+    return count
+      ? `${count} receipt${count === 1 ? '' : 's'} / Latest: ${this.flightLog[0].channel}`
+      : 'Live readings / No receipts yet';
   }
 
   /** Returns jettison menu rows. */
@@ -8996,8 +9084,8 @@ export class Game {
   /** Returns ship log channel tone. */
   private getShipLogChannelTone(channel: string): TextTone {
     if (channel === 'ALERT') return 'amber';
-    if (channel === 'MISSION') return 'green';
-    if (channel === 'TARGET' || channel === 'SURVEY') return 'cyan';
+    if (['MISSION', 'HAUL', 'TRADE'].includes(channel)) return 'green';
+    if (['TARGET', 'SURVEY', 'SCIENCE'].includes(channel)) return 'cyan';
     return 'bright';
   }
 
@@ -11233,6 +11321,7 @@ export class Game {
     }
     this.player.resources.credits -= option.cost;
     this.starbaseMode.alert = `${installShipyardUpgrade(this.player.ship, optionId)} Cost ${option.cost.toLocaleString()} Cr.`;
+    this.recordReceipt('SERVICE', this.starbaseMode.alert);
     this.statusMessage = this.starbaseMode.alert;
     this.player.cargoHold.capacity = getShipCargoCapacity(this.player.ship);
   }
@@ -11257,6 +11346,7 @@ export class Game {
     this.player.terrainVehicle.onFoot = false;
     this.player.terrainVehicle.fuel = this.player.terrainVehicle.maxFuel;
     this.starbaseMode.alert = `Purchased replacement terrain vehicle for ${cost.toLocaleString()} Cr.`;
+    this.recordReceipt('SERVICE', this.starbaseMode.alert);
     this.statusMessage = this.starbaseMode.alert;
     eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
       newCredits: this.player.resources.credits,
@@ -11292,6 +11382,7 @@ export class Game {
         skillCaps: { ...recruit.skillCaps },
       });
       this.starbaseMode.alert = `Hired ${recruit.name}, ${recruit.role}.`;
+      this.recordReceipt('CREW', `${this.starbaseMode.alert} Paid ${recruit.hireCost} Cr.`);
       this.statusMessage = this.starbaseMode.alert;
       eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
         newCredits: this.player.resources.credits,
@@ -11307,6 +11398,7 @@ export class Game {
         return;
       }
       const result = trainCrewSkill(member, skill as CrewSkill);
+      if (result.success) this.recordReceipt('CREW', result.message);
       this.starbaseMode.alert = result.message;
       this.statusMessage = result.message;
       return;
@@ -11360,6 +11452,7 @@ export class Game {
       this.player.awardCrewExperience('communication', 12);
       this.player.awardCrewExperience('astroscience', 8);
       this.starbaseMode.alert = `Contract settled: ${handedIn.title}. Payment ${handedIn.rewardCredits.toLocaleString()} Cr.`;
+      this.recordReceipt('MISSION', this.starbaseMode.alert);
       this.statusMessage = this.starbaseMode.alert;
       eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
         newCredits: this.player.resources.credits,
@@ -11399,6 +11492,7 @@ export class Game {
         this.checkpointDepotContract(outcome)
       );
       this.statusMessage = this.starbaseMode.alert = result.message;
+      if (result.ok) this.recordReceipt('MISSION', result.message);
       this.showTerminalDialog(createMissionStatusDialog(mission, result.message, result.ok));
       return;
     }
@@ -11414,6 +11508,7 @@ export class Game {
         this.missionProgress.recordBehaviourEvidence(evidence.species.id, episode.siteId, episode.kind);
     }
     this.starbaseMode.alert = `Accepted: ${mission.title}. ${mission.objectives[0]?.targetLabel ?? 'Review contract objectives'}.`;
+    this.recordReceipt('MISSION', this.starbaseMode.alert);
     this.statusMessage = this.starbaseMode.alert;
     this.showTerminalDialog(createMissionStatusDialog(mission, this.starbaseMode.alert, true));
   }
@@ -11489,7 +11584,7 @@ export class Game {
   /** Persists mission progression, cargo, payment, stock and sponsor escrow as one prospective outcome. */
   private checkpointDepotContract(outcome: DepotContractCheckpoint): void {
     if (!this.journeyCheckpointWriter) return;
-    const save = this.createSaveGame();
+    const save = withReceipt(this.createSaveGame(), 'MISSION', this.receiptPlace, outcome.message);
     this.journeyCheckpointWriter({
       ...save,
       ...outcome.missions,
@@ -11542,6 +11637,7 @@ export class Game {
         ? this.depotContracts.settle(missionId, station, (outcome) => this.checkpointDepotContract(outcome))
         : this.depotContracts.cancel(missionId, station, (outcome) => this.checkpointDepotContract(outcome));
     this.statusMessage = this.starbaseMode.alert = result.message;
+    if (result.ok) this.recordReceipt('MISSION', result.message);
     if (result.ok && result.credits)
       eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
         newCredits: this.player.resources.credits,
@@ -11581,6 +11677,7 @@ export class Game {
     this.statusMessage = this.starbaseMode.alert = result.message;
     this.forceFullRender = true;
     if (!result.ok) return;
+    this.recordReceipt('MISSION', result.message);
     this.player.awardCrewExperience('communication', 12);
     this.player.awardCrewExperience('astroscience', 8);
     eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
@@ -12308,7 +12405,7 @@ export class Game {
       result = this.starbaseCommerce.sellAll(stationKey);
     }
     this.statusMessage = result.message;
-    this.publishCommerceEffects(result.effects);
+    this.publishCommerceEffects(result.effects, result.message);
     this._publishStatusUpdate();
   }
 
@@ -12405,7 +12502,7 @@ export class Game {
       itemKey,
       amount
     );
-    this.publishCommerceEffects(result.effects);
+    this.publishCommerceEffects(result.effects, result.message);
     return result.message;
   }
 
@@ -12416,7 +12513,7 @@ export class Game {
       itemKey,
       amount
     );
-    this.publishCommerceEffects(result.effects);
+    this.publishCommerceEffects(result.effects, result.message);
     return result.message;
   }
 
@@ -12462,10 +12559,8 @@ export class Game {
           ?.commissioningFuelRemainingUnits ?? 0)
       : 0;
     if (allowance > 0 && this.player.resources.fuel < this.player.resources.maxFuel) {
-      const result = commitHaulChange(
-        prepareCommissioningRefill(this.createSaveGame(), station.id),
-        this.journeyCheckpointWriter,
-        (save) => this.applyHaulChange(save)
+      const result = this.commitLoggedHaulChange(
+        prepareCommissioningRefill(this.createSaveGame(), station.id)
       );
       this.statusMessage = this.starbaseMode.alert = result.message;
       this._publishStatusUpdate();
@@ -12479,12 +12574,18 @@ export class Game {
     }
     const result = this.starbaseCommerce.refuel();
     this.statusMessage = result.message;
-    this.publishCommerceEffects(result.effects);
+    this.publishCommerceEffects(result.effects, result.message);
     this._publishStatusUpdate();
   }
 
   /** Publishes commerce effects. */
-  private publishCommerceEffects(effects: CommerceEffects): void {
+  private publishCommerceEffects(effects: CommerceEffects, message?: string): void {
+    if (
+      message &&
+      !effects.actionFailed &&
+      (effects.creditsChanged || effects.fuelChanged || effects.cargoAdded || effects.cargoSold)
+    )
+      this.recordReceipt(effects.fuelChanged ? 'SERVICE' : 'TRADE', message);
     if (effects.cargoAdded) {
       eventManager.publish(GameEvents.PLAYER_CARGO_ADDED, effects.cargoAdded);
     }

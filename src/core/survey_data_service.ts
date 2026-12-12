@@ -21,6 +21,7 @@ import {
 } from './survey_data_types';
 
 export interface SurveyUploadOutcome {
+  message: string;
   surveyData: SurveyDataSnapshot;
   resources: ResourceComponent;
 }
@@ -167,8 +168,9 @@ export class SurveyDataService {
     const surveyData = this.createSnapshot();
     surveyData.paid[quote.key] = current.tier;
     surveyData.buyers[quote.stationId].credits -= current.reward;
+    const message = `${current.reward} Cr credited / quality tier ${current.tier} filed in the shared research ledger.`;
     try {
-      checkpoint?.({ surveyData, resources });
+      checkpoint?.({ surveyData, resources, message });
     } catch {
       return { ok: false, message: 'Checkpoint failed. Evidence and funds unchanged.', credits: 0 };
     }
@@ -178,7 +180,7 @@ export class SurveyDataService {
     player.resources = resources;
     return {
       ok: true,
-      message: `${current.reward} Cr credited / quality tier ${current.tier} filed in the shared research ledger.`,
+      message,
       credits: current.reward,
     };
   }

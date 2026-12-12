@@ -702,6 +702,23 @@ describe('ship menu', () => {
     expect(log.footer[0]).toContain('PageUp/PageDown');
   });
 
+  it('offers recent receipts before live readings, with a working journal shortcut', () => {
+    const game = createShipMenuHarness();
+    game.shipMenuOpen = true;
+    game.shipMenuSection = 'log';
+    game.recordReceipt('TRADE', 'Sold 4 units.');
+    game.recordReceipt('MISSION', 'Claimed 320 Cr.');
+    game.statusMessage = 'Ship operations menu opened.';
+    const rows = game.createShipMenuModel().rows;
+    expect(rows[0].cells[3]).toBe('Claimed 320 Cr.');
+    expect(rows[1].cells[3]).toBe('Sold 4 units.');
+    game.showTerminalDialog = vi.fn();
+    game.activateShipMenuSelection(rows[0]);
+    expect(JSON.stringify(game.showTerminalDialog.mock.calls)).toContain('Claimed 320 Cr.');
+    game.activateShipMenuSelection(rows.find((row: { id: string }) => row.id === 'log:007'));
+    expect(game.interfaceMode.kind).toBe('mission-journal');
+  });
+
   it('records the managed temperature range rather than the pre-terraforming climate', () => {
     const game = createShipMenuHarness('planet');
     game.shipMenuSection = 'log';

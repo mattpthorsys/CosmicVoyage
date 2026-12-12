@@ -24,6 +24,7 @@ export const DEPOT_SUPPLY_TARGETS: Readonly<Record<string, number>> = Object.fre
 });
 
 export interface DepotContractCheckpoint {
+  readonly message: string;
   readonly missions: MissionProgressSnapshot;
   readonly depots: DepotSnapshot;
   readonly economy: EconomySnapshot;
@@ -339,6 +340,7 @@ export class DepotContracts {
     record.revision++;
     depots[record.stationId] = record;
     const outcome: DepotContractCheckpoint = {
+      message,
       depots,
       economy,
       missions: progress.createSnapshot(),

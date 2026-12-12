@@ -14,6 +14,7 @@ import { haulSystemFixture } from '../../fixtures/heavy_haul_journeys';
 import { readReadySurfaceData } from '../../../entities/planet/surface_data';
 
 interface ExchangeHarness {
+  flightLog?: GameSave['flightLog'];
   openSurveyExchange(): void;
   handleFrontierTerminalInput(): boolean;
   handleTerminalDialogInput(): boolean;
@@ -89,6 +90,9 @@ describe('survey exchange integration', () => {
     game.handleTerminalDialogInput();
     expect(checkpoint).toHaveBeenCalledOnce();
     expect(checkpoint.mock.calls[0][0].surveyData).toEqual(service.createSnapshot());
+    expect(game.flightLog).toHaveLength(1);
+    expect(checkpoint.mock.calls[0][0].flightLog).toEqual(game.flightLog);
+    expect(game.flightLog![0].message).toContain(`${fixture.player.resources.credits - before} Cr`);
     expect(fixture.player.resources.credits).toBeGreaterThan(before);
     expect(terminal.selectedId).toBe(selected);
     expect(
@@ -114,6 +118,7 @@ describe('survey exchange integration', () => {
     game.handleTerminalDialogInput();
     expect(fixture.player.resources.credits).toBe(before);
     expect(service.createSnapshot().paid).toEqual({});
+    expect(game.flightLog ?? []).toEqual([]);
   });
 
   it('publishes orbital evidence for the actual body path, never a similarly named body in another system', () => {

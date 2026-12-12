@@ -26,6 +26,7 @@ export interface DepotServiceResult {
 }
 
 export interface DepotServiceCheckpoint {
+  readonly message: string;
   readonly player: Pick<Player, 'ship' | 'terrainVehicle' | 'resources' | 'cargoHold' | 'crew'>;
   readonly economy: EconomySnapshot;
   readonly depots: DepotSnapshot;
@@ -262,8 +263,9 @@ export class DepotService {
     next.resources.credits -= quote.cost;
     const depots = this.createSnapshot();
     depots[quote.stationId].revision++;
+    const message = `${quote.label}: ${quote.completedUnits.toLocaleString()} ${quote.unitLabel} completed${quote.completedUnits < quote.requestedUnits ? ' / partial service' : ''}. Paid ${quote.cost.toLocaleString()} Cr.`;
     try {
-      checkpoint?.({ player: next, economy, depots });
+      checkpoint?.({ player: next, economy, depots, message });
     } catch {
       return refusal('Checkpoint failed. No service performed or supplies consumed.');
     }
@@ -273,7 +275,7 @@ export class DepotService {
     Object.assign(this.player, next);
     return {
       ok: true,
-      message: `${quote.label}: ${quote.completedUnits.toLocaleString()} ${quote.unitLabel} completed${quote.completedUnits < quote.requestedUnits ? ' / partial service' : ''}. Paid ${quote.cost.toLocaleString()} Cr.`,
+      message,
       cargoConsumed: { ...quote.cargoSupplies },
       effects: {
         creditsChanged: { newCredits: this.player.resources.credits, amountChanged: -quote.cost },
