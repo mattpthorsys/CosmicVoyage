@@ -213,14 +213,14 @@ repeat-operation refusal. A complete local/remote journey through browser input
 has not been added; the browser checks cover adjacent mission confirmation and
 depot workflows, while the connected haul path remains a useful manual test.
 The requested ordinary-play visit to a naturally generated native-life world is
-also left to the player, who is testing progressive exploration. Mission UI
-guidance and contextual highlighted controls remain a later task.
+also left to the player, who is testing progressive exploration.
 
-## Surface Browser Check
+## Travel Browser Checks
 
 Start the Vite development server, then run:
 
 ```bash
+npm run test:flight:browser
 npm run test:surface:browser
 ```
 
@@ -236,6 +236,14 @@ COSMIC_URL=http://127.0.0.1:5173/ \
 SURFACE_CAPTURE_DIR=/tmp/cosmic-surface-browser \
 npm run test:surface:browser
 ```
+
+`scripts/check_flight_browser.cjs` starts a new voyage, visits the real starting
+hub, accepts a survey and restores the tracked mission, destination, receipts
+and assistance setting after reloading. It checks visible pixels and layout at
+1400, 390 and 320 pixels wide. It uses the same Playwright, Chrome and URL
+overrides as the surface check. Set `FLIGHT_CAPTURE_DIR` to override
+`/tmp/cosmic-flight-browser`. It then maps a surface site, returns to the
+issuer and checks the payment and settlement receipt against the saved terms.
 
 `scripts/check_surface_browser.cjs` imports a genuine starting-colony save
 through the application, uses physical keys/clicks, and checks all four arrow

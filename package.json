@@ -20,6 +20,7 @@
     "test": "vitest",
     "test:run": "vitest --run",
     "test:surface": "vitest --run src/tests/core/surface",
+    "test:flight:browser": "node scripts/check_flight_browser.cjs",
     "test:surface:browser": "node scripts/check_surface_browser.cjs",
     "test:ship": "vitest --run src/tests/core/ship",
     "test:navigation": "vitest --run src/tests/core/navigation",

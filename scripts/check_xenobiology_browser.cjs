@@ -179,15 +179,25 @@ async function main() {
         return count;
       });
     await load(fixture.save);
-    await page.waitForTimeout(1500);
     await press('b');
+    await page.waitForFunction(
+      () => document.querySelector('#statusBar').innerText.includes('LANDING'),
+      undefined,
+      { timeout: 30000 }
+    );
+    await capture('orbit-habitat-selected');
     await press('Enter');
     await page.waitForTimeout(500);
+    await capture('landed-operations');
     await press('Enter');
     await press('Enter');
+    await capture('habitat-rover');
     await press('b');
     let save = await checkpoint();
-    assert(save.xenobiology.activeSiteId, 'Keyboard habitat entry failed.');
+    assert(
+      save.xenobiology.activeSiteId,
+      'Keyboard habitat entry failed: ' + (await page.locator('#statusBar').innerText())
+    );
     const field = save.xenobiology.fields[save.xenobiology.activeSiteId];
     const startTime = save.gameClockElapsedSeconds;
     await page.waitForTimeout(750);

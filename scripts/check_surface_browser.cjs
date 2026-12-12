@@ -126,7 +126,7 @@ async function main() {
       assert(!/^(Import failed:|Unable to start:)/.test(await page.locator('#splashMessage').textContent()));
       // Import resumes in Ship Operations; close it through the real keyboard path.
       await press('Escape');
-      await page.waitForFunction(() => !!document.querySelector('#commandStrip [data-command-id="map"]'));
+      await page.waitForSelector('#commandStrip [data-focused="true"]:not([hidden])');
       await page.waitForFunction(() => {
         const canvas = document.querySelector('#gameCanvas');
         const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -143,8 +143,7 @@ async function main() {
         const buttons = [...document.querySelectorAll('#commandStrip button')].filter(
           (button) => !button.hidden && !button.disabled
         );
-        // Selection has a 10px glow; the primary command's 8px glow is distinct.
-        const selected = buttons.filter((button) => button.style.boxShadow.includes('10px'));
+        const selected = buttons.filter((button) => button.dataset.focused === 'true');
         return {
           ids: buttons.map((button) => button.dataset.commandId),
           selected: selected.map((button) => button.dataset.commandId),
@@ -154,6 +153,9 @@ async function main() {
 
     /** Checks canvas content and command bounds, then records a screenshot and its layout measurements. */
     async function capture(name) {
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      );
       const metrics = await page.evaluate(() => {
         const strip = document.querySelector('#commandStrip').getBoundingClientRect();
         const controls = [...document.querySelectorAll('#commandStrip button')]
@@ -169,6 +171,7 @@ async function main() {
             };
           });
         const canvas = document.querySelector('#gameCanvas');
+        const mode = document.querySelector('.cosmic-telemetry-navigation [data-field="mode"]');
         const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
         let pixels = 0;
         for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 60) pixels++;
@@ -177,10 +180,17 @@ async function main() {
           height: innerHeight,
           strip: { y: strip.y, bottom: strip.bottom },
           controls,
+          modeHeight: mode ? mode.offsetHeight : 0,
           pixels,
         };
       });
       assert(metrics.pixels > 500, JSON.stringify(metrics));
+      assert(metrics.modeHeight <= 24, 'Mode must never wrap one letter per line');
+      if (name.startsWith('all-commands'))
+        assert(
+          metrics.pixels < metrics.width * metrics.height * 0.25,
+          'Expected a menu, not the terrain behind it'
+        );
       for (const button of metrics.controls) {
         assert(button.x >= 0 && button.right <= metrics.width + 1, JSON.stringify(button));
         assert(
@@ -205,30 +215,48 @@ async function main() {
     }
 
     const results = [];
+    // The strip is a changing subset. Check every underlying command, including ones initially in More.
+    const expected = [
+      'embark',
+      'map',
+      'move',
+      'cargo',
+      'operations',
+      'mine',
+      'scan',
+      'icon',
+      'communications',
+      'life',
+      'missions',
+      'science',
+      'repair',
+    ];
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await load(fixture.save);
       const initial = await selection();
       assert.equal(initial.selected.length, 1);
-      assert(
-        initial.ids.includes('scan') &&
-          initial.ids.includes('communications') &&
-          initial.ids.includes('repair')
-      );
+      assert(initial.ids.includes('more-commands'));
+      assert(initial.ids.length < expected.length);
+      await page.locator('#commandStrip [data-command-id="more-commands"]').click();
+      await page.waitForSelector('#commandStrip [data-command-id="return"]:not([hidden])');
+      results.push(await capture(`all-commands-${viewport.width}`));
+      await press('Escape');
+      assert.deepEqual((await selection()).selected, initial.selected);
       for (const direction of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']) {
         const start = (await selection()).selected[0];
         const visited = new Set();
-        for (let index = 0; index < initial.ids.length; index++) {
+        for (let index = 0; index < expected.length; index++) {
           const current = await selection();
           assert.equal(current.selected.length, 1, JSON.stringify(current));
           visited.add(current.selected[0]);
           await press(direction);
         }
-        assert.deepEqual([...visited].sort(), [...initial.ids].sort());
+        assert.deepEqual([...visited].sort(), [...expected].sort());
         assert.equal((await selection()).selected[0], start);
       }
       results.push(await capture(`surface-${viewport.width}`));
-      for (let index = 0; index < initial.ids.length && (await selection()).selected[0] !== 'scan'; index++)
+      for (let index = 0; index < expected.length && (await selection()).selected[0] !== 'scan'; index++)
         await press('ArrowRight');
       assert.equal((await selection()).selected[0], 'scan');
       await press('Enter');
@@ -242,13 +270,14 @@ async function main() {
       const disabled = await selection();
       assert(!disabled.ids.includes('move'));
       const visited = new Set();
-      for (let index = 0; index < disabled.ids.length; index++) {
+      const enabled = expected.filter((id) => id !== 'move');
+      for (let index = 0; index < enabled.length; index++) {
         const current = await selection();
         assert.equal(current.selected.length, 1);
         visited.add(current.selected[0]);
         await press('ArrowRight');
       }
-      assert.deepEqual([...visited].sort(), [...disabled.ids].sort());
+      assert.deepEqual([...visited].sort(), [...enabled].sort());
       fixture.save.player.terrainVehicle.fuel = 100;
     }
 
@@ -268,6 +297,8 @@ async function main() {
         JSON.stringify({ city, status })
       );
       results.push(await capture(`city-scan-${viewport.width}`));
+      for (let index = 0; index < expected.length && !(await selection()).ids.includes('icon'); index++)
+        await press('ArrowRight');
       await page.locator('#commandStrip [data-command-id="icon"]').click();
       await page.waitForTimeout(150);
       for (let index = 0; index < urbanIndex; index++) await press('ArrowDown');

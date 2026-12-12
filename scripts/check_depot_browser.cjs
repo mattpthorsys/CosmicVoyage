@@ -639,7 +639,7 @@ async function main() {
 
     // A real delivered carrier is found without remote trade or automatically accepting its advertised work.
     await press('h');
-    await page.locator('[data-command-id="frontier-refresh"]').waitFor();
+    await page.locator('[data-command-id="frontier-use"]').waitFor();
     await press('PageDown');
     await page.locator('[data-command-id="frontier-use"]:not([disabled])').waitFor();
     await page.locator('[data-command-id="frontier-use"]').click();
@@ -681,7 +681,7 @@ async function main() {
     await press('o');
     await page.locator('[data-command-id="use"]').waitFor();
     await press('h');
-    await page.locator('[data-command-id="frontier-refresh"]').waitFor();
+    await page.locator('[data-command-id="frontier-use"]').waitFor();
     await press('PageDown');
     await press('Escape');
     await page.locator('[data-command-id="use"]').waitFor(); // Esc restored Operations instead of closing the terminal.

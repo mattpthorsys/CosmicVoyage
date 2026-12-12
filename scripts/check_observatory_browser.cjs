@@ -155,7 +155,8 @@ async function main() {
     assert.equal(fitted.player.ship.specialBaysOccupied, fixture.save.player.ship.specialBaysOccupied + 1);
     fitted.location = { kind: 'hyperspace', worldX: fixture.x, worldY: fixture.y, systemSlot: 0 };
     await load(fitted);
-    await page.locator('[data-command-id="observatory"]').click();
+    // The responsive strip may put the observatory in More; its shortcut always works.
+    await press('f');
     await page.waitForTimeout(3500);
     await capture('desktop-class-I');
     const baseline = await checkpoint();

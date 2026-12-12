@@ -41,7 +41,11 @@ The simulation aims for plausible science rather than arcade space fantasy:
 
 ## Interface
 
-Cosmic Voyage is keyboard-first, but newer screens use reusable text UI controls and bottom command menus so available actions are visible.
+Cosmic Voyage is keyboard-first. The blue command strip adapts to the screen
+and keeps the current selection visible. Cyan is your selection. A green
+`*` briefly pulses on a suggested action without changing your selection.
+Press `.` or choose **More** for all commands on the current screen, including
+the reasons unavailable actions are blocked.
 
 Common controls:
 
@@ -52,13 +56,13 @@ Common controls:
 - `Esc`: cancel menus, popups, targeting, orbit, or command movement where applicable.
 - `Tab`: cycle targets or move focus without activating a command.
 - `Shift`: fine travel control; `Ctrl`: boosted hyperspace drift.
-- `?`: help reference.
-- `o`: ship operations.
-- `j`: mission journal, objectives, destination coordinates and claimable status.
+- `?`: pause for context-sensitive help. Scroll with arrows or Page Up/Down; `Esc` returns.
+- `o`: Ship Operations. Ship Log holds the last 40 receipts, newest first.
+- `j`: Mission Journal. With multiple contracts, choose a row and press Enter for details.
 - `x`: science log, acquired species dossiers and recorded habitats.
 - `f`: observatory; detailed spectroscopy requires an installed Observatory Suite.
 - `h`: communications and retained depot reports.
-- `n`: navigation target menu.
+- `n`: navigation target menu in a system; navigate to the selected contract in the journal.
 - `s`: scan or observe current space contact.
 - `v`: surface scan.
 - `m`: mine on the surface.
@@ -68,10 +72,13 @@ Common controls:
 - `=` / `-`: zoom system view.
 - `g`: open the top-down Galaxy map; arrows pan, `+/-` zoom, and `Home` recentres.
 - `F3`: performance profiler.
-- `F10`: pause and open the save/game menu.
+- `F10`: pause, save or change assistance. Guided adds first-flight prompts,
+  Standard keeps contextual and tracked mission cues, and Classic leaves guidance
+  to the player. This setting is saved with the voyage.
 
 In orbit, `d` opens the paused planetary dossier, `u` opens the settlement
-directory, and `b` cycles biological habitat landing sites. Dossiers use
+directory, and `b` cycles biological habitat landing sites. If terrain is
+still loading, wait for the landing cursor, then press Enter to land. Dossiers use
 Up/Down and Page Up/Page Down to scroll; Escape returns to the previous view.
 In a habitat, `d` instead opens the selected organism's dossier and `i` opens
 rover cargo. Field controls are detailed in the xenobiology guide.
@@ -84,7 +91,7 @@ between letters) to add 10,000 credits. Repeat for additional funds. It works
 in active gameplay and in-game menus, but not the title screen or F10 pause
 menu. Added credits are saved normally; the letters do not fire or refuel.
 
-Travel command strips:
+Travel commands (including those in More):
 
 - Interstellar: Move, Scan, Operations, Observatory, Comms, Observe, Missions and Science log, with a green Enter System button when available.
 - Planetary: Move, Scan, Operations, Observe, Targets, Comms, Missions and Science log, with a green Orbit/Dock/Leave button when available.
@@ -98,6 +105,22 @@ Up/Down inspect entries, Page Up/Page Down page, and Escape closes it.
 Mission acceptance uses a paused Yes/No confirmation. Heavy-haul arrival and
 delivery receipts stay visible until acknowledged. Long voyages advance the
 in-game calendar without requiring real-time waiting.
+
+### First Contract
+
+1. From a new voyage, tap Right to reach the starting system. Press Enter.
+2. Press `n`, choose the starbase and press Enter to approach. When Dock appears, press Enter.
+3. Open Missions from Overview. Pick a local survey and confirm with `y`.
+4. Use `j` to inspect the objectives. The first job is tracked automatically;
+   `t` toggles tracking for the selected job. Close the journal and press `l` to depart.
+5. In system travel, open `j` and use `n` to approach the outstanding objective.
+   In hyperspace the same command marks a destination; in orbit it can position
+   the landing cursor for a recorded habitat. Use `b` to cycle multiple sites.
+   Tracking (JOB) and a navigation mark (DEST) are separate.
+6. Enter orbit for the orbital survey. For a mapping objective, land, select
+   Terrain Vehicle and disembark, then use `v` and Enter to scan a surface site.
+   When the job reads **CLAIMABLE**, return to the issuer's Missions board
+   to collect payment. Selling cargo or specimens is not a mission hand-in.
 
 ## Saving Progress
 
@@ -261,7 +284,9 @@ tools provide additional visual verification; their entry points and scenarios
 are documented in the feature guides and [orbital diagnostics](docs/orbit-surface-diagnostics.md).
 
 With Vite running and Playwright/browser tooling available, run
-`npm run test:surface:browser` to check surface command navigation, city scans
+`npm run test:flight:browser` for the first voyage, assistance, help, docking,
+contract acceptance and saved navigation. Use `npm run test:surface:browser`
+to check surface command navigation, city scans
 and the Icon atlas at desktop and narrow widths. Setup, environment overrides,
 output paths and the scope of recorded verification are documented in the
 [testing guide](docs/ai-guide/testing.md).

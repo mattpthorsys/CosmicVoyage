@@ -32,6 +32,7 @@ async function main() {
       const { generateMicrobialCommunity } = await import('/src/entities/biology/microbial_biosphere.ts');
       const { createEncounter } = await import('/src/systems/surface_encounter_system.ts');
       const { createXenobiologySnapshot } = await import('/src/entities/biology/biology_types.ts');
+      const { createHeavyHaulSnapshot } = await import('/src/core/heavy_haul_types.ts');
       const { SAVE_GAME_VERSION, getSystemPlanetPaths } = await import('/src/core/save_game.ts');
       const seed = 'microbial-browser-v1';
       const prng = new PRNG(seed);
@@ -93,6 +94,7 @@ async function main() {
           savedAt: new Date().toISOString(),
           seed,
           gameClockElapsedSeconds: 100,
+          bulkAdvanceSeconds: 0,
           player: {
             position: player.position,
             render: player.render,
@@ -111,6 +113,9 @@ async function main() {
             orbitReferencePath: bodyPath,
           },
           systemOrbit: null,
+          systemOrbitHistory: [],
+          heavyHaul: createHeavyHaulSnapshot(),
+          infrastructure: [],
           planetMutations: [],
           acceptedMissionIds: [],
           readyMissionIds: [],
@@ -243,8 +248,28 @@ async function main() {
     await press('v');
     let save = await checkpoint();
     assert.equal(save.xenobiology.evidence[fixture.speciesId].level, 2);
-    assert(await page.locator('[data-command-id="stun"]').isDisabled());
-    assert(await page.locator('[data-command-id="shoot"]').isDisabled());
+    // Disabled controls may live only in More. Verify the picker refuses them without closing.
+    const actions = await page.evaluate(async () => {
+      const { ENCOUNTER_ACTIONS } = await import('/src/core/encounter_actions.ts');
+      return ENCOUNTER_ACTIONS.map((item) => item.kind);
+    });
+    await press('.');
+    await press('PageUp');
+    await press('PageUp');
+    const select = page.locator('#commandStrip [data-command-id="use"]:visible');
+    await select.waitFor();
+    // The two leading controls in the field are Target and Actions.
+    for (let index = 0; index < actions.indexOf('shoot') + 2; index++) {
+      await press('ArrowDown');
+      const id = actions[index - 1];
+      if (id !== 'stun' && id !== 'shoot') continue;
+      assert.equal(await select.count(), 0, id + ' is available for a microbial patch.');
+      await press('Enter');
+      await capture('blocked-' + id, false);
+      assert.equal(await select.count(), 0);
+      assert.equal(await page.locator('#commandStrip [data-command-id="return"]:visible').count(), 1);
+    }
+    await press('Escape');
     const time = save.gameClockElapsedSeconds;
     await press('k');
     await press('t');
