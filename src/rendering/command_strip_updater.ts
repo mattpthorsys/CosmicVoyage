@@ -1,5 +1,5 @@
 import { AvailableAction } from '../core/available_actions';
-import { CommandBarButton, CommandBarModel } from '../core/command_bar';
+import { CommandBarButton, CommandBarModel, recommendedCommand } from '../core/command_bar';
 import { eventManager, GameEvents } from '../core/event_manager';
 import { CONFIG } from '../config';
 import { TEXT_PALETTE } from './text_palette';
@@ -10,6 +10,7 @@ export class CommandStripUpdater {
   private primaryGroup: HTMLElement | null = null;
   private actionsGroup: HTMLElement | null = null;
   private readonly buttonNodes = new Map<string, HTMLElement>();
+  private recommendation?: string;
 
   /** Initializes CommandStripUpdater. */
   constructor(element: HTMLElement) {
@@ -86,6 +87,7 @@ export class CommandStripUpdater {
   /** Updates command bar. */
   private updateCommandBar(model: CommandBarModel): void {
     this.ensureCommandLayout();
+    this.recommendation = recommendedCommand(model)?.id;
     const primary = (model.leftButtons ?? []).filter((button) => button.id !== 'red-reserved');
     const routine = [...model.buttons, ...(model.rightButtons ?? [])].filter(
       (button) => button.id !== 'red-reserved'
@@ -122,6 +124,7 @@ export class CommandStripUpdater {
     for (const [id, node] of this.buttonNodes) {
       if (node.parentElement === group) node.hidden = !active.has(id);
     }
+    let position = 0;
     for (const button of buttons) {
       let node = this.buttonNodes.get(button.id);
       if (!node) {
@@ -135,7 +138,9 @@ export class CommandStripUpdater {
         button.id === model.selectedButtonId
       );
       node.hidden = false;
-      group.appendChild(node);
+      // Reattaching an unchanged button restarts its CSS animation and can drop pointer focus.
+      if (group.children[position] !== node) group.insertBefore(node, group.children[position] ?? null);
+      position++;
     }
   }
 
@@ -143,7 +148,7 @@ export class CommandStripUpdater {
   private createButton(button: CommandBarButton, primary: boolean, selected: boolean): HTMLElement {
     const el = document.createElement('button');
     el.type = 'button';
-    el.style.fontFamily = CONFIG.FONT_FAMILY;
+    el.style.fontFamily = CONFIG.THIN_FONT_FAMILY;
     el.style.fontSize = 'inherit';
     el.style.lineHeight = '1';
     el.style.borderRadius = '0';
@@ -165,23 +170,42 @@ export class CommandStripUpdater {
     const enabled = button.enabled !== false;
     el.dataset.commandId = button.id;
     el.dataset.commandAction = button.action;
-    el.textContent = `${button.key ? `[${this.formatKey(button.key)}] ` : ''}${button.label}${primary ? ' *' : ''}`;
-    el.title = button.detail ?? button.label;
+    const recommended = enabled && button.id === this.recommendation;
+    const key = button.key ? `[${this.formatKey(button.key)}] ` : '';
+    const label = button.label + (recommended ? ' *' : '');
+    if (el.textContent !== key + label) {
+      const shortcut = document.createElement('span');
+      shortcut.style.fontFamily = CONFIG.FONT_FAMILY;
+      shortcut.textContent = key;
+      el.replaceChildren(shortcut, document.createTextNode(label));
+    }
+    el.title = button.blockedReason ?? button.detail ?? button.label;
+    el.setAttribute(
+      'aria-label',
+      [button.label, recommended ? 'recommended' : '', button.blockedReason].filter(Boolean).join(', ')
+    );
     (el as HTMLButtonElement).disabled = !enabled;
     el.style.padding = '3px 8px';
-    el.style.border = `1px solid ${this.getBorderColour(button)}`;
+    el.style.border = `1px solid ${!enabled ? (button.blockedReason ? TEXT_PALETTE.amberDim : TEXT_PALETTE.textDim) : recommended ? TEXT_PALETTE.greenAction : this.getBorderColour(button)}`;
     el.style.backgroundColor = enabled
       ? this.getBackgroundColour(button, primary, selected)
       : TEXT_PALETTE.panelBackground;
-    el.style.color = enabled ? this.getForegroundColour(button, primary, selected) : TEXT_PALETTE.textDim;
+    el.style.color = enabled
+      ? recommended && !selected
+        ? TEXT_PALETTE.greenBright
+        : this.getForegroundColour(button, primary, selected)
+      : button.blockedReason
+        ? TEXT_PALETTE.amber
+        : TEXT_PALETTE.textDim;
     el.style.cursor = enabled ? 'pointer' : 'default';
     el.style.boxShadow =
       selected && enabled
         ? '0 0 10px rgba(140, 255, 255, 0.35)'
-        : primary && enabled
+        : recommended
           ? '0 0 8px rgba(0, 255, 160, 0.35)'
           : 'none';
-    el.classList.toggle('cosmic-command-button-green', button.tone === 'green' && enabled && !selected);
+    el.classList.toggle('cosmic-command-button-green', recommended);
+    el.dataset.focused = String(selected);
   }
 
   /** Returns border colour. */
@@ -200,7 +224,7 @@ export class CommandStripUpdater {
 
   /** Returns background colour. */
   private getBackgroundColour(button: CommandBarButton, primary: boolean, selected: boolean): string {
-    if (selected) return button.tone === 'green' ? TEXT_PALETTE.greenAction : TEXT_PALETTE.text;
+    if (selected) return TEXT_PALETTE.cyanActive;
     switch (button.tone) {
       case 'green':
         return TEXT_PALETTE.panelBackground;
@@ -249,7 +273,14 @@ export class CommandStripUpdater {
         55%, 100% { color: ${TEXT_PALETTE.greenFlashBright}; text-shadow: 0 0 7px rgba(110, 255, 210, 0.75); }
       }
       .cosmic-command-button-green {
-        animation: cosmic-command-green-flash 1.55s steps(2, end) infinite;
+        animation: cosmic-command-green-flash 1.15s steps(2, end) 2;
+      }
+      .cosmic-command-button-green[data-focused=true] {
+        color: ${TEXT_PALETTE.inverseText} !important;
+        text-shadow: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cosmic-command-button-green { animation: none; }
       }
       .cosmic-command-layout { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px; align-items: center; }
       .cosmic-command-primary, .cosmic-command-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }

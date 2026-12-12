@@ -27,7 +27,7 @@ describe('CommandStripUpdater command bar', () => {
       'Alert',
     ]);
     expect(buttons[0].style.backgroundColor).not.toBe('');
-    expect(buttons[1].style.backgroundColor).toBe(TEXT_PALETTE.text);
+    expect(buttons[1].style.backgroundColor).toBe(TEXT_PALETTE.cyanActive);
     expect(buttons[1].style.color).toBe(TEXT_PALETTE.inverseText);
     expect(buttons[0].classList.contains('cosmic-command-button-green')).toBe(true);
     expect(document.getElementById('cosmic-command-bar-styles')?.textContent).toContain(
@@ -43,6 +43,33 @@ describe('CommandStripUpdater command bar', () => {
     });
     expect(publish).toHaveBeenCalledTimes(1);
     publish.mockRestore();
+  });
+
+  it('separates one recommendation from focus and gives a disabled control a reason', () => {
+    const element = document.createElement('div');
+    const updater = new CommandStripUpdater(element);
+    const model = {
+      context: 'field',
+      selectedButtonId: 'scan',
+      recommendedButtonId: 'cargo',
+      buttons: [
+        commandButton('scan', 'Scan', 'SCAN'),
+        commandButton('cargo', 'Cargo', 'ROVER_CARGO'),
+        commandButton('launch', 'Launch', 'ACTIVATE_LAND_LIFTOFF', {
+          tone: 'green',
+          enabled: false,
+          blockedReason: 'Return to ship.',
+        }),
+      ],
+    };
+    updater.update(model);
+    expect(element.querySelectorAll('.cosmic-command-button-green')).toHaveLength(1);
+    expect(element.querySelector('.cosmic-command-button-green')?.textContent).toContain('Cargo');
+    expect(element.querySelector('[data-focused=true]')?.textContent).toContain('Scan');
+    expect(element.querySelector('button:disabled')?.getAttribute('title')).toBe('Return to ship.');
+    updater.update({ ...model, recommendedButtonId: 'launch' });
+    expect(element.querySelector('.cosmic-command-button-green')).toBeNull();
+    expect(document.getElementById('cosmic-command-bar-styles')?.textContent).not.toContain('infinite');
   });
 
   it('retains command nodes and hides the reserved alert placeholder', () => {

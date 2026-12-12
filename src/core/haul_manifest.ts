@@ -24,6 +24,7 @@ export interface HaulManifestData {
   readonly departureDate: string;
   readonly arrivalDate: string;
   readonly staging: string;
+  readonly staged?: boolean;
   readonly receipt?: HaulJourneyReceipt;
   readonly recentOutcome?: string;
 }
@@ -81,6 +82,14 @@ export class HaulManifest {
     }
   }
 
+  /** Arrival is a location change, not authorisation to commission from any distance. */
+  private blocker(): string | undefined {
+    const data = this.data;
+    if (!data || !this.primary()) return;
+    if (data.staged === false) return data.staging;
+    if (data.stage !== 'arrived' && !data.quote.ok) return data.quote.reasons[0];
+  }
+
   /** Consumes reveal-skipping keys and emits actions for the outer owner's explicit Yes/No dialog. */
   input(
     input: Pick<InputManager, 'wasActionJustPressed' | 'wasAnyKeyJustPressed'>,
@@ -103,6 +112,13 @@ export class HaulManifest {
       return 'recover';
     }
     if (input.wasActionJustPressed('ENTER_SYSTEM') || input.wasActionJustPressed('PRIMARY_ACTION')) {
+      const reason = this.blocker();
+      if (reason) {
+        this.notice = reason;
+        this.noticeTone = 'amber';
+        this.viewOffset = 0;
+        return;
+      }
       return this.primary() ?? undefined;
     }
     const delta = input.wasActionJustPressed('MOVE_UP')
@@ -123,8 +139,15 @@ export class HaulManifest {
   /** Exposes all supported controls in the clickable command strip using their existing context-bound keys. */
   createCommandBar(): CommandBarModel {
     const primary = this.primary();
+    const reason = this.blocker();
     return {
       context: 'heavy-haul manifest',
+      recommendedButtonId:
+        this.data?.staged === false
+          ? 'navigate'
+          : primary && primary !== 'accept' && !reason
+            ? 'primary'
+            : null,
       targetName: this.data?.mission?.title,
       buttons: [
         commandButton('scroll-up', 'Scroll up', 'MOVE_UP', { key: 'Up' }),
@@ -137,7 +160,7 @@ export class HaulManifest {
                 'primary',
                 primary === 'depart' ? 'Begin voyage' : `${primary[0].toUpperCase()}${primary.slice(1)}`,
                 'ENTER_SYSTEM',
-                { key: 'Enter', tone: 'green' }
+                { key: 'Enter', tone: 'green', enabled: !reason, blockedReason: reason }
               ),
             ]
           : []),
@@ -191,14 +214,17 @@ export class HaulManifest {
       line(mission.title, 'cyan', true);
       line(
         data.stage === 'arrived'
-          ? 'READY TO DEPLOY'
+          ? data.staged === false
+            ? 'ARRIVED / TOW ATTACHED'
+            : 'READY TO DEPLOY'
           : data.stage === 'complete'
             ? 'COMMISSIONED / ESCROW PAID'
             : data.stage.toUpperCase().replace('-', ' '),
         data.stage === 'arrived' || data.stage === 'complete' ? 'green' : 'amber'
       );
       line(`ESCROW ${mission.rewardCredits.toLocaleString()} Cr / settlement at deployment`, 'amber');
-      line(data.staging, 'green');
+      line(data.staging, data.staged === false ? 'amber' : 'green');
+      if (this.blocker() && data.staged !== false) line(this.blocker()!, 'amber');
       line('');
       line('ROUTE SOLUTION', 'cyan', true);
       for (const [label, endpoint] of [

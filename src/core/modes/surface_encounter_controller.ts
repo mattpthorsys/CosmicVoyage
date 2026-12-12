@@ -118,11 +118,18 @@ export class SurfaceEncounterController {
     }
     if (state.kind === 'menu') {
       if (cancel) this.interaction = { kind: 'drive' };
-      else if (actions.has('MOVE_UP') || actions.has('MOVE_LEFT'))
-        state.index = (state.index + ENCOUNTER_ACTIONS.length - 1) % ENCOUNTER_ACTIONS.length;
-      else if (actions.has('MOVE_DOWN') || actions.has('MOVE_RIGHT'))
-        state.index = (state.index + 1) % ENCOUNTER_ACTIONS.length;
-      else if (confirm) return this.choose(ENCOUNTER_ACTIONS[state.index].kind, target?.id, profile);
+      else if (
+        actions.has('MOVE_UP') ||
+        actions.has('MOVE_LEFT') ||
+        actions.has('MOVE_DOWN') ||
+        actions.has('MOVE_RIGHT')
+      ) {
+        const step = actions.has('MOVE_UP') || actions.has('MOVE_LEFT') ? -1 : 1;
+        const buttons = this.createCommandBar(field).buttons;
+        do {
+          state.index = (state.index + step + buttons.length) % buttons.length;
+        } while (buttons[state.index].enabled === false);
+      } else if (confirm) return this.choose(ENCOUNTER_ACTIONS[state.index].kind, target?.id, profile);
       else {
         const shortcut = ENCOUNTER_ACTIONS.find((item) => actions.has(item.action));
         if (shortcut) return this.choose(shortcut.kind, target?.id, profile);
@@ -131,7 +138,10 @@ export class SurfaceEncounterController {
     }
     if (cancel) return { kind: 'leave' };
     if (confirm) {
-      this.interaction = { kind: 'menu', index: 0 };
+      this.interaction = {
+        kind: 'menu',
+        index: this.createCommandBar(field).buttons.findIndex((button) => button.enabled),
+      };
       return;
     }
     const shortcut = ENCOUNTER_ACTIONS.find((item) => actions.has(item.action));
@@ -232,7 +242,16 @@ export class SurfaceEncounterController {
                 item.kind
               ) ||
               (!!target && !(microbial && (item.kind === 'stun' || item.kind === 'shoot'))),
-            tone: item.kind === 'shoot' ? 'red' : item.kind === 'collect' ? 'green' : 'normal',
+            blockedReason:
+              microbial && (item.kind === 'stun' || item.kind === 'shoot')
+                ? 'Microbial patch: take material or preserve a sample.'
+                : !target &&
+                    ['observe', 'analyse', 'stun', 'sample', 'collect', 'shoot', 'dossier'].includes(
+                      item.kind
+                    )
+                  ? 'No visible contact in sensor range.'
+                  : undefined,
+            tone: item.kind === 'shoot' ? 'red' : 'normal',
           }
         )
       ),

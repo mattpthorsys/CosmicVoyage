@@ -34,6 +34,25 @@ function press(action: string) {
 }
 
 describe('paused haul manifest controls', () => {
+  it('points to navigation and refuses deployment outside the rendezvous', () => {
+    const manifest = manifestFixture('arrived');
+    manifest.data = {
+      ...manifest.data!,
+      staged: false,
+      staging: 'Approach the destination deployment contact',
+    };
+    manifest.reveal.complete();
+    const model = manifest.createModel(90, 35);
+    expect(manifest.createCommandBar().recommendedButtonId).toBe('navigate');
+    expect(manifest.createCommandBar().buttons.find((button) => button.id === 'primary')?.enabled).toBe(
+      false
+    );
+    expect(manifest.input(press('ENTER_SYSTEM'), model)).toBeUndefined();
+    expect(manifest.notice).toContain('Approach');
+    expect(manifest.input(press('TARGET_MENU'), model)).toBe('navigate');
+    manifest.data = { ...manifest.data!, staged: true };
+    expect(manifest.input(press('ENTER_SYSTEM'), model)).toBe('deploy');
+  });
   it('consumes reveal skipping without accepting, then delegates acceptance to the foreground dialog', () => {
     const manifest = manifestFixture();
     const model = manifest.createModel(100, 40);

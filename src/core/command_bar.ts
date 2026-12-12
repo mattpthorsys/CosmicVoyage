@@ -8,16 +8,35 @@ export interface CommandBarButton {
   tone?: CommandBarButtonTone;
   enabled?: boolean;
   detail?: string;
+  blockedReason?: string;
 }
 
 export interface CommandBarModel {
   context: string;
   targetName?: string;
   primaryButtonId?: string;
+  /** An advisory cue never owns keyboard focus or changes what Enter will do. */
+  recommendedButtonId?: string | null;
   selectedButtonId?: string;
   leftButtons?: CommandBarButton[];
   buttons: CommandBarButton[];
   rightButtons?: CommandBarButton[];
+}
+
+/** Keep keyboard order and rendered order identical across all command zones. */
+export function orderedCommands(model: CommandBarModel): CommandBarButton[] {
+  return [...(model.leftButtons ?? []), ...model.buttons, ...(model.rightButtons ?? [])].filter(
+    (button) => button.id !== 'red-reserved'
+  );
+}
+
+/** Safety-critical controls require an explicit choice, never a flashing prompt. */
+export function recommendedCommand(model: CommandBarModel): CommandBarButton | undefined {
+  const id = model.recommendedButtonId === undefined ? model.primaryButtonId : model.recommendedButtonId;
+  if (!id || ['leave-system', 'depart', 'launch', 'confirm', 'fire', 'yes'].includes(id)) return;
+  return orderedCommands(model).find(
+    (button) => button.id === id && button.enabled !== false && button.tone !== 'red'
+  );
 }
 
 /** Creates a command-bar button model for one gameplay action. */

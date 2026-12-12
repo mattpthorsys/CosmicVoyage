@@ -812,6 +812,14 @@ export class Game {
         receipt?.arrivalSeconds ?? this.gameClockElapsedSeconds + (quote.quote?.durationSeconds ?? 0)
       ),
       staging,
+      staged:
+        stage === 'available' ||
+        stage === 'none' ||
+        stage === 'complete' ||
+        (this.stateManager.state === 'system' &&
+          (stage === 'attached' && objective?.route.kind === 'interstellar'
+            ? !!system?.isAtEdge(this.player.position.systemX, this.player.position.systemY)
+            : !!nearby)),
       receipt,
       recentOutcome: receipt
         ? installation
@@ -10206,6 +10214,8 @@ export class Game {
         ? [
             commandButton(enter.id, enter.label, enter.action, {
               key: enter.key,
+              enabled: enter.enabled,
+              blockedReason: enter.reason,
               tone: 'green',
               detail: enter.targetName ? `Enter ${enter.targetName}` : 'Enter navigable contact',
             }),
@@ -10265,6 +10275,8 @@ export class Game {
         ? [
             commandButton(primaryTravel.id, primaryTravel.label, primaryTravel.action, {
               key: primaryTravel.key,
+              enabled: primaryTravel.enabled,
+              blockedReason: primaryTravel.reason,
               tone: 'green',
               detail: primaryTravel.targetName
                 ? `${primaryTravel.label} ${primaryTravel.targetName}`
@@ -10404,6 +10416,7 @@ export class Game {
         commandButton('move', 'Move', 'ROVER_MOVE', {
           detail: rover.fuel > 0 ? 'Start terrain vehicle movement.' : 'Terrain vehicle fuel exhausted.',
           enabled: rover.fuel > 0,
+          blockedReason: rover.fuel > 0 ? undefined : 'Terrain vehicle fuel exhausted.',
         }),
         commandButton('cargo', 'Cargo', 'ROVER_CARGO', {
           key: CONFIG.KEY_BINDINGS.ROVER_CARGO,
