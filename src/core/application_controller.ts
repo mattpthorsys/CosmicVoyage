@@ -119,9 +119,10 @@ export class ApplicationController {
 
   /** Opens or closes the game menu when F10 is pressed. */
   private handleGlobalKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'F10' && this.game) {
+    if ((event.key === 'F10' || (this.menuOpen && event.key === 'Escape')) && this.game) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (event.repeat) return;
       if (this.menuOpen) this.closeGameMenu();
       else this.openGameMenu();
       return;
@@ -146,6 +147,7 @@ export class ApplicationController {
     event.stopImmediatePropagation();
     const focusedIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'Enter' || event.key === ' ') {
+      if (event.repeat) return;
       buttons[Math.max(0, focusedIndex)]?.click();
       return;
     }
@@ -163,9 +165,8 @@ export class ApplicationController {
   private openGameMenu(): void {
     if (!this.game || this.menuOpen) return;
     this.game.pauseGame();
-    this.saveSession('');
     this.menuOpen = true;
-    this.menuMessage.textContent = 'Game paused. Session checkpoint current.';
+    this.saveSession('Game paused. Session checkpoint current.');
     requireElement<HTMLButtonElement>('loadManualMenuButton').disabled = !this.storage.loadManual();
     this.gameMenu.hidden = false;
     requireElement<HTMLButtonElement>('resumeGameButton').focus();

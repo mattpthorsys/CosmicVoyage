@@ -352,19 +352,21 @@ describe('ship menu', () => {
     expect(restored.rows[game.shipMenuSelection].id).toBe('cargo');
   });
 
-  it('lets Escape depart the starbase without advertising it in the footer', () => {
+  it('backs out to Overview on Escape and requires deliberate departure with L', () => {
     const game = createShipMenuHarness('starbase');
     game.stateManager.currentStarbase = { name: 'Quiet Dock' };
     game.starbaseSectionId = 'buy';
     game.inputState.pressed = 'QUIT';
 
     const handled = game._handleStarbaseTradeInput();
-    const model = game.createCurrentStarbaseScreen();
-
     expect(handled).toBe(true);
+    expect(game.starbaseSectionId).toBe('overview');
+    game._handleStarbaseTradeInput();
+    expect(game.stateManager.state).toBe('starbase');
+    game.inputState.pressed = 'ACTIVATE_LAND_LIFTOFF';
+    expect(game._handleStarbaseTradeInput()).toBe(true);
     expect(game.stateManager.state).toBe('system');
     expect(game.statusMessage).toContain('Lifted off');
-    expect(model.footer.join(' ')).not.toContain('Esc');
   });
 
   it('shows rover cargo under its own manifest heading and transfers what fits when docking', () => {

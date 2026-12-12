@@ -54,7 +54,7 @@ export function createAvailableActions(context: AvailableActionContext): Availab
   const actions: AvailableAction[] = [
     action(
       'primary',
-      'Do Best Action',
+      context.state === 'system' || context.state === 'hyperspace' ? 'Toggle commands' : 'Select',
       CONFIG.KEY_BINDINGS.PRIMARY_ACTION,
       'PRIMARY_ACTION',
       'utility',

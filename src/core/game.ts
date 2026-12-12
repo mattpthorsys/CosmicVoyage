@@ -63,7 +63,13 @@ import {
 } from '../generation/system_data_generator';
 import { StellarBody } from '../entities/stellar_body';
 import { AvailableAction, createAvailableActions } from './available_actions';
-import { commandButton, CommandBarButton, CommandBarModel } from './command_bar';
+import {
+  commandButton,
+  cursorCommands,
+  menuCommands,
+  CommandBarButton,
+  CommandBarModel,
+} from './command_bar';
 import { getStationSections, StarbaseScreenModel, StarbaseSectionId, StarbaseTableRow } from './starbase_ui';
 import {
   clampIndex,
@@ -2580,29 +2586,19 @@ export class Game {
       this._publishStatusUpdate();
       return;
     }
-    if (this.activeEncounter) {
-      this.inputManager.justPressedActions.add(data.action);
-      if (this.jettisonConfirmation) this._handleJettisonConfirmationInput();
-      else if (this.roverCargoOpen) this._handleRoverCargoInput();
-      else if (this.interfaceMode.kind === 'none' || this.interfaceMode.kind === 'xenobiology')
-        this.handleEncounterInput();
-      this.inputManager.justPressedActions.delete(data.action);
-      this.forceFullRender = true;
-      this._publishStatusUpdate();
-      return;
-    }
+    // Route modal and location-specific commands through the same handlers as physical keys.
+    const state = this.stateManager.state;
     if (
-      this.popupState !== 'inactive' ||
-      (this.stateManager.state === 'orbit' && this.orbitModeState.dossier.isOpen) ||
-      this.targetMenuOpen ||
-      this.shipMenuOpen ||
-      this.roverCargoOpen ||
-      this.surfaceLegendOpen ||
-      this.quantitySelector ||
-      this.surfaceExtractionSelector ||
-      this.jettisonConfirmation
+      this.interfaceMode.kind !== 'none' ||
+      this.activeEncounter ||
+      state === 'orbit' ||
+      state === 'starbase' ||
+      this.travelMode.observeCursor ||
+      this.surfaceMode.scanCursor ||
+      this.surfaceMode.mapExpanded
     ) {
-      this.statusMessage = 'Command bar unavailable while another interface is active.';
+      const action = data.action === 'DEPOT_CANCEL_CONTRACT' ? 'BIOLOGY_COLLECT' : data.action;
+      this.inputManager.dispatchCommand(action, () => this._processInput());
       this.forceFullRender = true;
       this._publishStatusUpdate();
       return;
@@ -2628,7 +2624,7 @@ export class Game {
           `<h>Entered ${system.name}</h>`,
           `System: <hl>${system.architecture.kind}</hl> | Stars: <hl>${stellarSummary}</hl>`,
           `Bodies: <hl>${planetCount}</hl> | Facilities: <hl>${system.stations.map((station) => station.name).join(', ') || 'None detected'}</hl>`,
-          `Tip: <hl>Tab</hl> cycles targets, <hl>Space</hl> performs the best action, <hl>A</hl> approaches target.`,
+          `Tip: <hl>Tab</hl> cycles targets, <hl>Space</hl> toggles commands, <hl>A</hl> approaches target.`,
         ]);
       }
     } else if (
@@ -2656,7 +2652,7 @@ export class Game {
     ) {
       this.tutorialHintsShown.add('starbase');
       this.terminalOverlay.addMessage(
-        `<h>Starbase:</h> Enter buys selected goods, Backspace sells selected cargo, R refuels.`
+        `<h>Starbase:</h> Arrows browse, Enter selects, Esc returns to Overview, L departs.`
       );
     }
   }
@@ -3376,14 +3372,17 @@ export class Game {
       return true;
     }
 
-    if (this.inputManager.wasActionJustPressed('LEAVE_SYSTEM')) {
+    if (
+      this.inputManager.wasActionJustPressed('LEAVE_SYSTEM') ||
+      this.inputManager.wasActionJustPressed('QUIT')
+    ) {
       this.starbaseMode.cancelPanel();
       this.forceFullRender = true;
       this._publishStatusUpdate();
       return true;
     }
 
-    if (this.inputManager.wasActionJustPressed('QUIT')) {
+    if (this.inputManager.wasActionJustPressed('ACTIVATE_LAND_LIFTOFF')) {
       this.departStarbase();
       this._publishStatusUpdate();
       return true;
@@ -3812,15 +3811,6 @@ export class Game {
       this.forceFullRender = true;
       return true;
     }
-    if (this.inputManager.wasActionJustPressed('SHIP_MENU')) {
-      this.openShipMenu();
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('ROVER_CARGO')) {
-      this.openRoverCargo();
-      return true;
-    }
-
     if (this.surfaceMode.mapExpanded) {
       if (
         this.inputManager.wasActionJustPressed('ENTER_SYSTEM') ||
@@ -3876,11 +3866,28 @@ export class Game {
       return true;
     }
 
+    if (this.inputManager.wasActionJustPressed('SHIP_MENU')) {
+      this.openShipMenu();
+      return true;
+    }
+    if (this.inputManager.wasActionJustPressed('ROVER_CARGO')) {
+      this.openRoverCargo();
+      return true;
+    }
     const rover = this.player.terrainVehicle;
     if (rover.onFoot) return false;
+    if (this.inputManager.wasActionJustPressed('SCAN')) {
+      this.activateSurfaceVehicleAction('scan');
+      return true;
+    }
+    if (!rover.moving && this.inputManager.wasActionJustPressed('PRIMARY_ACTION')) {
+      this.activateSurfaceVehicleAction('move');
+      return true;
+    }
     if (
       this.inputManager.wasActionJustPressed('ENTER_SYSTEM') ||
-      this.inputManager.wasActionJustPressed('PRIMARY_ACTION')
+      this.inputManager.wasActionJustPressed('PRIMARY_ACTION') ||
+      (rover.moving && this.inputManager.wasActionJustPressed('QUIT'))
     ) {
       if (rover.moving) {
         rover.moving = false;
@@ -3939,66 +3946,45 @@ export class Game {
       return true;
     }
 
-    if (this.travelMode.commandMoving) {
-      if (
-        this.inputManager.wasActionJustPressed('ENTER_SYSTEM') ||
-        this.inputManager.wasActionJustPressed('PRIMARY_ACTION') ||
-        this.inputManager.wasActionJustPressed('QUIT')
-      ) {
-        this.travelMode.commandMoving = false;
-        this.travelMode.commandSelection = this.getDefaultTravelCommandIndex();
-        this.statusMessage = `${state === 'hyperspace' ? 'Interstellar' : 'Planetary'} movement paused. Arrows select commands.`;
-        this.forceFullRender = true;
-        return true;
+    const pressed = (key: string) => this.inputManager.wasActionJustPressed(key);
+    const travel = this.travelMode;
+    if (pressed('CYCLE_TARGET') && state === 'system') {
+      this._cycleTarget();
+      this.forceFullRender = true;
+      return true;
+    }
+    if (travel.commandMoving) {
+      if (pressed('ENTER_SYSTEM')) {
+        const primary = this.getPrimaryTravelAction();
+        if (primary) {
+          if (primary.enabled) this.executeCommandBarAction(primary.action);
+          else this.statusMessage = primary.reason ?? 'Command unavailable.';
+          this.forceFullRender = true;
+          return true;
+        }
       }
-      if (this.inputManager.wasActionJustPressed('CYCLE_TARGET')) {
-        this.activateRecommendedTravelCommand();
-        return true;
-      }
-      return false;
+      if (!pressed('PRIMARY_ACTION') && !pressed('ENTER_SYSTEM') && !pressed('CYCLE_TARGET')) return false;
+      travel.commandMoving = false;
+      travel.commandSelection = this.getDefaultTravelCommandIndex();
+      this.statusMessage = 'Command selection. Arrows select, Enter activates, Space resumes flight.';
+    } else if (pressed('QUIT') || pressed('PRIMARY_ACTION')) {
+      this.executeCommandBarAction('TRAVEL_MOVE');
+    } else {
+      const step =
+        pressed('MOVE_LEFT') || pressed('MOVE_UP')
+          ? -1
+          : pressed('MOVE_RIGHT') || pressed('MOVE_DOWN') || pressed('CYCLE_TARGET')
+            ? 1
+            : 0;
+      // Unhandled shortcuts pass through. The movement handler separately guards paused flight.
+      if (!step && !pressed('ENTER_SYSTEM')) return false;
+      const commands = this.getSelectableTravelCommandButtons();
+      if (!commands.length) return true;
+      travel.commandSelection =
+        (clampIndex(travel.commandSelection, commands.length) + step + commands.length) % commands.length;
+      if (!step) this.executeCommandBarAction(commands[travel.commandSelection].action);
     }
-
-    const commands = this.getSelectableTravelCommandButtons();
-    this.travelMode.commandSelection = clampIndex(this.travelMode.commandSelection, commands.length);
-    if (this.inputManager.wasActionJustPressed('MOVE_LEFT')) {
-      this.travelMode.commandSelection = Math.max(0, this.travelMode.commandSelection - 1);
-      this.forceFullRender = true;
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('MOVE_RIGHT')) {
-      this.travelMode.commandSelection = Math.min(commands.length - 1, this.travelMode.commandSelection + 1);
-      this.forceFullRender = true;
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('MOVE_UP')) {
-      this.travelMode.commandSelection =
-        (this.travelMode.commandSelection - 1 + commands.length) % commands.length;
-      this.forceFullRender = true;
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('MOVE_DOWN')) {
-      this.travelMode.commandSelection = (this.travelMode.commandSelection + 1) % commands.length;
-      this.forceFullRender = true;
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('QUIT')) {
-      this.travelMode.commandMoving = true;
-      this.statusMessage = `${state === 'hyperspace' ? 'Interstellar' : 'Planetary'} movement engaged.`;
-      this.forceFullRender = true;
-      return true;
-    }
-    if (this.inputManager.wasActionJustPressed('CYCLE_TARGET')) {
-      this.activateRecommendedTravelCommand();
-      return true;
-    }
-    if (
-      this.inputManager.wasActionJustPressed('ENTER_SYSTEM') ||
-      this.inputManager.wasActionJustPressed('PRIMARY_ACTION')
-    ) {
-      const selected = commands[this.travelMode.commandSelection];
-      if (selected) this.executeCommandBarAction(selected.action);
-      return true;
-    }
+    this.forceFullRender = true;
     return true;
   }
 
@@ -10086,26 +10072,82 @@ export class Game {
         ],
       };
     }
+    if (this.jettisonConfirmation)
+      return {
+        context: 'disposal',
+        buttons: [
+          commandButton('toggle', 'Change selection', 'MOVE_RIGHT', { key: 'Right' }),
+          commandButton('confirm', 'Confirm selection', 'ENTER_SYSTEM', { key: 'Enter', tone: 'red' }),
+          commandButton('cancel', 'Cancel', 'QUIT', { key: 'Esc' }),
+        ],
+      };
+    if (this.quantitySelector)
+      return {
+        context: 'quantity',
+        buttons: [
+          commandButton('less', 'Less', 'MOVE_LEFT', { key: 'Left' }),
+          commandButton('more', 'More', 'MOVE_RIGHT', { key: 'Right' }),
+          commandButton('min', 'Minimum', 'MOVE_DOWN', { key: 'Down' }),
+          commandButton('max', 'Maximum', 'MOVE_UP', { key: 'Up' }),
+          commandButton('confirm', 'Confirm', 'ENTER_SYSTEM', { key: 'Enter' }),
+          commandButton('cancel', 'Cancel', 'QUIT', { key: 'Esc' }),
+        ],
+      };
+    if (this.surfaceExtractionSelector) return menuCommands('extraction', 'Select');
+    if (this.roverCargoOpen) return menuCommands('rover cargo', 'Use selected');
+    if (this.surfaceLegendOpen) return menuCommands('surface icons');
+    if (this.targetMenuOpen) return menuCommands('navigation', 'Approach');
+    if (this.galaxyMapOpen) return cursorCommands('galaxy');
+    if (this.interfaceMode.is('popup') || this.surfaceMode.mapExpanded)
+      return { context: 'display', buttons: [commandButton('return', 'Back', 'QUIT', { key: 'Esc' })] };
+    if (this.travelMode.observeCursor || this.surfaceMode.scanCursor)
+      return cursorCommands('reticle', 'Scan');
     const state = this.stateManager.state;
     if (state === 'hyperspace') return this.createHyperspaceCommandBar(actions);
     if (state === 'system') return this.createSystemCommandBar(actions);
     if (state === 'planet') return this.createSurfaceCommandBar();
-    return {
-      context: state,
-      targetName: this.getCommandStripTargetName(),
-      primaryButtonId: this.choosePrimaryAction(actions)?.id,
-      buttons: [
-        ...actions
-          .filter((action) => action.enabled)
-          .slice(0, 7)
-          .map((action) => commandButton(action.id, action.label, action.action, { key: action.key })),
-        ...(state === 'starbase' &&
-        this.stateManager.currentStarbase?.kind === 'automated-depot' &&
-        this.starbaseMode.sectionId === 'missions'
-          ? [commandButton('cancel-contract', 'Cancel selected job', 'DEPOT_CANCEL_CONTRACT', { key: 'C' })]
-          : []),
-      ],
-    };
+    if (state === 'orbit') {
+      const dossier = this.orbitModeState.dossier;
+      if (dossier.isOpen) return menuCommands('dossier', dossier.view === 'planet' ? undefined : 'Select');
+      const bar =
+        this.orbitModeState.mode === 'landing'
+          ? cursorCommands('landing', 'Land')
+          : {
+              context: 'orbit',
+              buttons: [
+                commandButton('previous', 'Previous body', 'MOVE_LEFT', { key: 'Left' }),
+                commandButton('next', 'Next body', 'MOVE_RIGHT', { key: 'Right' }),
+                commandButton('landing-site', 'Landing site', 'ENTER_SYSTEM', { key: 'Enter' }),
+                commandButton('break-orbit', 'Break orbit', 'QUIT', { key: 'Esc' }),
+              ],
+            };
+      bar.buttons.splice(
+        -1,
+        0,
+        commandButton('orbit-dossier', 'Dossier', 'ORBIT_DOSSIER', { key: 'D' }),
+        commandButton('orbit-settlements', 'Settlements', 'ORBIT_SETTLEMENTS', { key: 'U' }),
+        commandButton('habitat', 'Habitat', 'BIOLOGY_SITE', { key: 'B' }),
+        commandButton('missions', 'Missions', 'MISSION_JOURNAL', { key: 'J' })
+      );
+      return bar;
+    }
+    const bar = menuCommands('starbase', 'Select', false);
+    bar.buttons.unshift(
+      commandButton('left', 'Prev section', 'MOVE_LEFT', { key: 'Left' }),
+      commandButton('right', 'Next section', 'MOVE_RIGHT', { key: 'Right' })
+    );
+    if (
+      this.stateManager.currentStarbase?.kind === 'automated-depot' &&
+      this.starbaseMode.sectionId === 'missions'
+    )
+      bar.buttons.push(
+        commandButton('cancel-contract', 'Cancel selected job', 'BIOLOGY_COLLECT', { key: 'C' })
+      );
+    bar.buttons.push(
+      commandButton('refuel', 'Refuel', 'REFUEL', { key: 'R' }),
+      commandButton('depart', 'Depart', 'ACTIVATE_LAND_LIFTOFF', { key: 'L' })
+    );
+    return bar;
   }
 
   /** Returns selectable travel command buttons. */
@@ -10140,20 +10182,12 @@ export class Game {
     return commands[this.travelMode.commandSelection]?.id ?? 'move';
   }
 
-  /** Activates recommended travel command. */
-  private activateRecommendedTravelCommand(): void {
-    const model =
-      this.stateManager.state === 'system'
-        ? this.createSystemCommandBar(this.getCurrentAvailableActions(), false)
-        : this.createHyperspaceCommandBar(this.getCurrentAvailableActions(), false);
-    const commands = [...(model.leftButtons ?? []), ...model.buttons, ...(model.rightButtons ?? [])].filter(
-      (button) => button.enabled !== false
+  /** Enter only performs the explicit contact action, never an arbitrary highlighted utility. */
+  private getPrimaryTravelAction(actions = this.getCurrentAvailableActions()): AvailableAction | undefined {
+    return (
+      actions.find((action) => action.id === 'enter-system' || action.id === 'land-dock') ??
+      actions.find((action) => action.id === 'leave-system')
     );
-    const recommended =
-      commands.find((button) => button.id === model.primaryButtonId) ??
-      commands[this.travelMode.commandSelection];
-    if (recommended) this.executeCommandBarAction(recommended.action);
-    this.forceFullRender = true;
   }
 
   /** Creates hyperspace command bar. */
@@ -10181,7 +10215,7 @@ export class Game {
         commandButton('move', 'Move', 'TRAVEL_MOVE', {
           key: 'Arrows',
           detail: this.travelMode.commandMoving
-            ? 'Movement engaged. Enter, Space, or Esc pauses command movement.'
+            ? 'Flight. Space selects commands.'
             : 'Resume interstellar movement.',
         }),
         commandButton('scan-local', 'Scan', 'SCAN_SYSTEM_OBJECT', {
@@ -10220,9 +10254,7 @@ export class Game {
     actions: AvailableAction[],
     includeSelection: boolean = true
   ): CommandBarModel {
-    const primaryTravel =
-      actions.find((action) => action.id === 'land-dock') ??
-      actions.find((action) => action.id === 'leave-system');
+    const primaryTravel = this.getPrimaryTravelAction(actions);
     return {
       context: 'planetary',
       targetName: this.getCommandStripTargetName(),
@@ -10244,7 +10276,7 @@ export class Game {
         commandButton('move', 'Move', 'TRAVEL_MOVE', {
           key: 'Arrows',
           detail: this.travelMode.commandMoving
-            ? 'Movement engaged. Enter, Space, or Esc pauses command movement.'
+            ? 'Flight. Space selects commands.'
             : 'Resume planetary movement.',
         }),
         commandButton('scan-object', 'Scan', 'SCAN_SYSTEM_OBJECT', {
@@ -11099,7 +11131,7 @@ export class Game {
     });
   }
 
-  /** Keeps cancellation explicit and separate from Esc, which still departs the station. */
+  /** Contract cancellation is separate from backing out to Overview. */
   private reviewDepotCancellation(missionId?: string): void {
     const mission = missionId && this.missionProgress.getMission(missionId);
     if (!mission || mission.sponsor !== 'robotic-depot') return;

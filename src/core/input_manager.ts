@@ -145,6 +145,23 @@ export class InputManager {
     return this.keyJustPressed;
   }
 
+  /** Run a pointer command as a single fresh key, independent of any held flight controls. */
+  dispatchCommand(action: string, handle: () => void): void {
+    const pending = this.justPressedActions;
+    const active = this.activeActions;
+    const fresh = this.keyJustPressed;
+    this.justPressedActions = new Set([action]);
+    this.activeActions = new Set();
+    this.keyJustPressed = true;
+    try {
+      handle();
+    } finally {
+      this.justPressedActions = pending;
+      this.activeActions = active;
+      this.keyJustPressed = fresh;
+    }
+  }
+
   /** Exposes fresh physical keys to modal choices without replacing normal action bindings. */
   wasKeyJustPressed(key: string): boolean {
     return this.justPressedKeys.has(key.toLowerCase());

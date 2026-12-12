@@ -152,7 +152,7 @@ describe('travel command menu', () => {
     }
   });
 
-  it('uses Tab as the recommended travel command hotkey', () => {
+  it('uses Tab for focus without entering a system', () => {
     const game = createTravelHarness('hyperspace', 'CYCLE_TARGET');
     game.getCurrentAvailableActions = () => [
       { id: 'enter-system', label: 'Enter System', action: 'ENTER_SYSTEM', key: 'Enter', enabled: true },
@@ -161,11 +161,37 @@ describe('travel command menu', () => {
 
     expect(game._handleTravelCommandInput()).toBe(true);
 
-    expect(game.executeCommandBarAction).toHaveBeenCalledWith('ENTER_SYSTEM');
+    expect(game.executeCommandBarAction).not.toHaveBeenCalled();
+    expect(game.travelCommandMoving).toBe(false);
   });
 
+  it('uses Enter once for an available contact, and Tab only cycles local targets', () => {
+    const game = createTravelHarness('system', 'ENTER_SYSTEM');
+    game.getCurrentAvailableActions = () => [
+      { id: 'land-dock', action: 'ACTIVATE_LAND_LIFTOFF', enabled: true },
+    ];
+    game.executeCommandBarAction = vi.fn();
+    game._cycleTarget = vi.fn();
+    game._handleTravelCommandInput();
+    expect(game.executeCommandBarAction).toHaveBeenCalledWith('ACTIVATE_LAND_LIFTOFF');
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'CYCLE_TARGET';
+    game._handleTravelCommandInput();
+    expect(game._cycleTarget).toHaveBeenCalledOnce();
+    expect(game.executeCommandBarAction).toHaveBeenCalledOnce();
+  });
+
+  it.each(['SCAN_SYSTEM_OBJECT', 'TARGET_MENU', 'HELP', 'APPROACH_TARGET'])(
+    'does not swallow %s while paused',
+    (action) => {
+      const game = createTravelHarness('system', action);
+      game.travelCommandMoving = false;
+      expect(game._handleTravelCommandInput()).toBe(false);
+      expect(game.travelCommandMoving).toBe(false);
+    }
+  );
+
   it('selects the green travel command in displayed order', () => {
-    const game = createTravelHarness('hyperspace', 'ENTER_SYSTEM');
+    const game = createTravelHarness('hyperspace', 'PRIMARY_ACTION');
     game.getCurrentAvailableActions = () => [
       { id: 'enter-system', label: 'Enter System', action: 'ENTER_SYSTEM', key: 'Enter', enabled: true },
     ];
@@ -175,7 +201,7 @@ describe('travel command menu', () => {
     expect(game.travelCommandMoving).toBe(false);
     expect(game.getSelectedTravelCommandId()).toBe('enter-system');
 
-    game.inputManager.wasActionJustPressed = (action: string) => action === 'PRIMARY_ACTION';
+    game.inputManager.wasActionJustPressed = (action: string) => action === 'ENTER_SYSTEM';
     expect(game._handleTravelCommandInput()).toBe(true);
     expect(game.executeCommandBarAction).toHaveBeenCalledWith('ENTER_SYSTEM');
   });

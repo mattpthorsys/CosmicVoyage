@@ -47,9 +47,10 @@ Common controls:
 
 - `Arrow keys`: move ship, cursor, menu selection, or terrain vehicle depending on mode.
 - `Numpad 1/3/7/9`: diagonal interstellar movement with NumLock off.
-- `Enter` / `Space`: select, confirm, or perform the recommended/current action.
+- `Enter`: use the displayed contact action in flight or confirm the selected command.
+- `Space`: switch between flight or rover movement and command selection.
 - `Esc`: cancel menus, popups, targeting, orbit, or command movement where applicable.
-- `Tab`: recommended action / cycle target depending on context.
+- `Tab`: cycle targets or move focus without activating a command.
 - `Shift`: fine travel control; `Ctrl`: boosted hyperspace drift.
 - `?`: help reference.
 - `o`: ship operations.
@@ -114,7 +115,7 @@ Session checkpoints are updated periodically, when the tab is hidden, and on
 major location transitions. Generated universe data is reconstructed from the
 saved seed while player progress and mutable world changes are restored.
 
-Starbase screens use arrows, Page Up/Page Down, Left/Right section changes, Enter to use a row, and Escape or `l` to leave/cancel where appropriate.
+Starbase screens use arrows, Page Up/Page Down, Left/Right section changes, Enter to use a row, Escape to back out to Overview and `l` to depart.
 
 ## Visual Style
 
