@@ -57,7 +57,8 @@ export class RendererFacade {
   private readonly orbitAssetQueue = new Set<Planet>();
   private orbitAssetPreparationHandle: { kind: 'idle' | 'timeout'; id: number } | null = null;
   private destroyed = false;
-  private hudResizeFrame: number | null = null;
+  private hudResizePending = false;
+  private hudObserver?: ResizeObserver;
   private layoutInvalidated = false;
 
   /** Initializes RendererFacade. */
@@ -127,6 +128,15 @@ export class RendererFacade {
     this.nebulaRenderer = new NebulaRenderer(getNebulaColourProvider());
     this.statusBarUpdater = new ImportedStatusBarUpdater(statusBarElement); // Use alias
     this.commandStripUpdater = commandStripElement ? new CommandStripUpdater(commandStripElement) : null;
+    // Fonts and responsive wrapping can settle after the last data event. Only queue layout work;
+    // a ResizeObserver must never resize and blank a finished canvas in the middle of a paint.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.hudObserver = new ResizeObserver(() => {
+        this.hudResizePending = true;
+      });
+      this.hudObserver.observe(statusBarElement);
+      if (commandStripElement) this.hudObserver.observe(commandStripElement);
+    }
     this.sceneRenderer = new SceneRenderer(
       this.screenBuffer,
       this.drawingContext,
@@ -192,6 +202,9 @@ export class RendererFacade {
 
   /** Returns and clears the pending main-scene redraw request from a canvas resize. */
   public consumeLayoutInvalidation(): boolean {
+    // Canvas resizing erases its pixels. Resize only at the beginning of the frame that repaints it,
+    // not in an independent animation callback that can run after the game has drawn.
+    if (this.hudResizePending) this.fitToScreen();
     const invalidated = this.layoutInvalidated;
     this.layoutInvalidated = false;
     return invalidated;
@@ -212,7 +225,8 @@ export class RendererFacade {
     const previousHeight = this.statusBarUpdater.getStatusBarElement().offsetHeight;
     if (data.telemetry) this.statusBarUpdater.updateTelemetry(data.telemetry);
     else this.statusBarUpdater.updateStatus(data.message, data.hasStarbase);
-    if (this.statusBarUpdater.getStatusBarElement().offsetHeight !== previousHeight) this.scheduleHudResize();
+    if (this.statusBarUpdater.getStatusBarElement().offsetHeight !== previousHeight)
+      this.hudResizePending = true;
   }
 
   /** Handles command strip update. */
@@ -224,20 +238,12 @@ export class RendererFacade {
     } else {
       this.commandStripUpdater.update(data.actions, data.primaryActionId, data.targetName);
     }
-    if (this.commandStripUpdater.getElement().offsetHeight !== previousHeight) this.scheduleHudResize();
-  }
-
-  /** Reflows the canvas after a responsive HUD row is added or removed. */
-  private scheduleHudResize(): void {
-    if (this.hudResizeFrame !== null) return;
-    this.hudResizeFrame = requestAnimationFrame(() => {
-      this.hudResizeFrame = null;
-      this.fitToScreen();
-    });
+    if (this.commandStripUpdater.getElement().offsetHeight !== previousHeight) this.hudResizePending = true;
   }
 
   /** Adjusts canvas size and rendering parameters to fit the window or container. */
   fitToScreen(): void {
+    this.hudResizePending = false;
     logger.debug('[RendererFacade.fitToScreen] Adjusting...');
     const baseCharHeight = CONFIG.FONT_SIZE_PX * CONFIG.CHAR_SCALE;
     const baseCharWidth = baseCharHeight * CONFIG.CHAR_ASPECT_RATIO;
@@ -621,11 +627,8 @@ export class RendererFacade {
   destroy(): void {
     logger.info('[RendererFacade] Destroying instance and cleaning up listeners...');
     this.destroyed = true;
+    this.hudObserver?.disconnect();
     this.cancelOrbitAssetPreparation();
-    if (this.hudResizeFrame !== null) {
-      cancelAnimationFrame(this.hudResizeFrame);
-      this.hudResizeFrame = null;
-    }
     this.eventUnsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
   }
 } // End RendererFacade class

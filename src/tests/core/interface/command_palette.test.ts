@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CommandPalette, compactCommands } from '../../../core/command_palette';
-import { commandButton, orderedCommands } from '../../../core/command_bar';
+import { commandButton, menuCommands, orderedCommands } from '../../../core/command_bar';
 
 const field = {
   context: 'field',
@@ -31,5 +31,30 @@ describe('adaptive command strip', () => {
     expect(model.viewOffset + model.visibleRowCount).toBeGreaterThan(model.selectedIndex);
     expect(palette.input('ENTER_SYSTEM', 22)).toBeUndefined();
     expect(palette.input('QUIT', 22)).toBe('close');
+  });
+
+  it('keeps the actual Enter action in the strip even if a service calls it Review', () => {
+    const depot = menuCommands('services');
+    depot.buttons.push(commandButton('review', 'Review selected', 'ENTER_SYSTEM', { key: 'Enter' }));
+    for (const width of [20, 40, 86, 110]) {
+      expect(orderedCommands(compactCommands(depot, width)).some((item) => item.id === 'review')).toBe(true);
+    }
+  });
+
+  it('preserves both directions and Back when a scrollable screen has very little space', () => {
+    const visible = compactCommands(menuCommands('reference'), 20);
+    expect(orderedCommands(visible).map((button) => button.id)).toEqual([
+      'up',
+      'down',
+      'return',
+      'more-commands',
+    ]);
+    const station = menuCommands('starbase', 'Select', false);
+    station.buttons.push(commandButton('depart', 'Depart', 'ACTIVATE_LAND_LIFTOFF', { key: 'L' }));
+    expect(orderedCommands(compactCommands(station, 24)).map((button) => button.id)).toEqual([
+      'use',
+      'depart',
+      'more-commands',
+    ]);
   });
 });

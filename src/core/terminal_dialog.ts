@@ -131,13 +131,15 @@ export class TerminalDialog<Intent> {
   /** Wraps both heading and body to the exact interior available on the current text grid. */
   createModel(cols: number, rows: number): TerminalDialogModel {
     const spec = this.spec;
-    const width = Math.max(8, Math.min(78, cols - 2));
+    const width = Math.max(8, Math.min(78, cols < 22 ? cols : cols - 2));
     const interior = Math.max(1, width - 6);
-    const title = wrapDashboardLines(
+    const heading = wrapDashboardLines(
       [{ segments: [{ text: spec?.title ?? '', font: 'thick', tone: 'cyan' }] }],
       interior
     );
-    const lines = wrapDashboardLines(spec?.lines ?? [], interior);
+    // A short landscape screen must retain the choices and at least one scrollable line.
+    const title = heading.slice(0, Math.max(1, rows - 10));
+    const lines = [...heading.slice(title.length), ...wrapDashboardLines(spec?.lines ?? [], interior)];
     const visibleRows = Math.max(1, Math.min(lines.length, rows - title.length - 9));
     this.viewOffset = Math.max(0, Math.min(this.viewOffset, lines.length - visibleRows));
     return {

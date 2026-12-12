@@ -89,7 +89,7 @@ describe('mission terminal', () => {
     expect(content).toContain('COMPLETE / Live reference');
     expect(content).not.toContain('Cargo is from another habitat');
     expect(
-      model.dashboard!.every((line) => line.segments.reduce((sum, span) => sum + span.text.length, 0) <= 20)
+      model.dashboard!.every((line) => line.segments.reduce((sum, span) => sum + span.text.length, 0) <= 24)
     ).toBe(true);
     expect(model.footer!.every((line) => line.length <= 20)).toBe(true);
   });
@@ -139,12 +139,15 @@ describe('mission terminal', () => {
     expect(journal.createModel([first], 100, 35, true).footer!.join(' ')).not.toContain('B destination');
     journal.destinationIndex = 99;
     expect(journal.landingObjectiveIndex(first.mission)).toBe(0);
-    const model = journal.createModel([first], 32, 24, true);
-    expect(
-      model.dashboard!.every(
-        (line) => line.segments.reduce((count, span) => count + span.text.length, 0) <= 20
-      )
-    ).toBe(true);
+    for (const columns of [24, 32, 41, 42, 54, 90]) {
+      const model = journal.createModel([first], columns, 24, true);
+      const available = columns - (model.dashboardFullWidth ? 8 : 12);
+      expect(
+        model.dashboard!.every(
+          (line) => line.segments.reduce((count, span) => count + span.text.length, 0) <= available
+        )
+      ).toBe(true);
+    }
   });
 
   it('shows actionable coordinates, requirements and delivery details, using the two established fonts', () => {
@@ -175,15 +178,26 @@ describe('mission terminal', () => {
   it('wraps narrow dashboards and controls without dropping text or leaving an empty final page', () => {
     const journal = new MissionJournal();
     const entries = [entry()];
-    const model = journal.createModel(entries, 32, 24, true);
+    const model = journal.createModel(entries, 24, 24, true);
+    expect(model.dashboardFullWidth).toBe(true);
     expect(
-      model.dashboard!.every((line) => line.segments.reduce((sum, span) => sum + span.text.length, 0) <= 20)
+      model.dashboard!.every((line) => line.segments.reduce((sum, span) => sum + span.text.length, 0) <= 16)
     ).toBe(true);
+    expect(model.footer!.join(' ')).not.toContain('contract');
     expect(model.footer!.every((line) => line.length <= 20)).toBe(true);
     expect(text(journal, entries, 32).replace(/\s+/g, ' ')).toContain('live regional reference');
     journal.viewOffset = 9999;
     const clamped = journal.createModel(entries, 32, 24, true);
     expect(clamped.viewOffset + clamped.visibleRowCount).toBe(clamped.dashboard!.length);
+  });
+
+  it('shows the result of navigating directly from the selected list item', () => {
+    const journal = new MissionJournal();
+    journal.listOpen = true;
+    journal.notice = 'Route marked';
+    const model = journal.createModel([entry(), entry('second')], 95, 36, false);
+    expect(model.rows[0].detail).toBe(journal.notice);
+    expect(model.rows[1].detail).not.toBe(journal.notice);
   });
 
   it.each(['ENTER_SYSTEM', 'QUIT', 'MOVE_RIGHT', 'PAGE_DOWN', 'UNBOUND'])(

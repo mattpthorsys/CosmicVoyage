@@ -8,6 +8,12 @@ import {
 } from './command_bar';
 import { moveSelection, type TextModalTableModel } from './text_ui';
 
+const directionPairs = [
+  ['MOVE_UP', 'MOVE_DOWN'],
+  ['MOVE_LEFT', 'MOVE_RIGHT'],
+  ['PAGE_UP', 'PAGE_DOWN'],
+];
+
 /** Limit the strip to the controls useful at a glance. The full keyboard order stays intact. */
 export function compactCommands(model: CommandBarModel, columns: number): CommandBarModel {
   const all = orderedCommands(model);
@@ -17,21 +23,46 @@ export function compactCommands(model: CommandBarModel, columns: number): Comman
   const width = (item: CommandBarButton) => item.label.length + (item.key ? item.key.length + 3 : 0) + 3;
   if (all.length <= maxButtons && (all.length <= 2 || all.reduce((n, item) => n + width(item), 0) <= limit))
     return model;
-  const keep = new Set<string>();
   const more = commandButton('more-commands', 'More', 'MORE_COMMANDS', {
     key: '.',
     detail: 'All commands and requirements',
   });
-  let remaining = limit * (limit < 84 ? 2 : 1) - width(more) - 2;
+  const keep = new Set<string>();
   const recommended = recommendedCommand(model)?.id;
-  const priority = [
-    model.selectedButtonId,
-    recommended,
-    model.primaryButtonId,
-    'use',
+  const byId = new Map(all.map((button) => [button.id, button]));
+  const byAction = new Map(all.map((button) => [button.action, button]));
+  let remaining = limit * (limit < 84 ? 2 : 1) - width(more) - 2;
+
+  /** Fit paired controls together, but never drop a player's focus or their active cue. */
+  const reserve = (buttons: (CommandBarButton | undefined)[], required = false): void => {
+    const candidates = buttons.filter((item): item is CommandBarButton => !!item && !keep.has(item.id));
+    const cost = candidates.reduce((total, item) => total + width(item), 0);
+    if (!required && (cost > remaining || keep.size + candidates.length >= maxButtons)) return;
+    candidates.forEach((item) => keep.add(item.id));
+    remaining -= cost;
+  };
+  reserve([byId.get(model.selectedButtonId ?? '')], true);
+  reserve([byId.get(recommended ?? '')], true);
+  reserve([byId.get('dialog-yes'), byId.get('dialog-no')], true);
+  reserve([byId.get(model.primaryButtonId ?? '')]);
+  // Match the binding, not a particular panel's name for its primary operation.
+  reserve([byAction.get('ENTER_SYSTEM')], !keep.size);
+  const paired = new Set<string>();
+  for (const [a, b] of directionPairs) {
+    if (byAction.has(a) && byAction.has(b)) {
+      paired.add(a);
+      paired.add(b);
+    }
+  }
+  const other = all.filter((item) => !paired.has(item.action) && item.action !== 'QUIT');
+  if (!other.length && paired.has('MOVE_UP')) {
+    // Read-only terminals need both scroll directions and a way back, even on a second line.
+    reserve([byAction.get('MOVE_UP'), byAction.get('MOVE_DOWN'), byAction.get('QUIT')], true);
+  }
+  for (const id of [
     'navigate',
     'track',
-    'return',
+    'depart',
     'scan-local',
     'scan-object',
     'target-menu',
@@ -40,16 +71,16 @@ export function compactCommands(model: CommandBarModel, columns: number): Comman
     'cargo',
     'scan',
     'operations',
+    'observatory',
     'missions',
-    ...all.map((item) => item.id),
-  ];
-  for (const id of priority) {
-    if (!id || keep.has(id) || keep.size >= maxButtons - 1) continue;
-    const button = all.find((item) => item.id === id);
-    if (!button || (id !== recommended && keep.size && width(button) > remaining)) continue;
-    keep.add(id);
-    remaining -= width(button);
+  ])
+    reserve([byId.get(id)]);
+  reserve([byAction.get('QUIT')]);
+  for (const button of other) reserve([button]);
+  for (const pair of directionPairs) {
+    if (paired.has(pair[0])) reserve(pair.map((action) => byAction.get(action)));
   }
+
   if (keep.size === all.length) return model;
   return {
     ...model,

@@ -9,7 +9,7 @@ import { TEXT_PALETTE, textToneColour } from './text_palette';
 export function drawTerminalDialog(buffer: ScreenBuffer, model: TerminalDialogModel): void {
   const cols = buffer.getCols(),
     rows = buffer.getRows();
-  if (cols < 22 || rows < 16) return;
+  if (cols < 17 || rows < 10) return;
   const x = Math.floor((cols - model.width) / 2),
     y = Math.floor((rows - model.height) / 2);
   const context = new DrawingContext(buffer);
@@ -88,7 +88,7 @@ export function drawTerminalDialog(buffer: ScreenBuffer, model: TerminalDialogMo
   } else {
     buffer.drawString('ENTER', x + 3, choiceY, TEXT_PALETTE.cyan, CONFIG.DEFAULT_BG_COLOUR, 'thick');
     buffer.drawString(
-      model.kind === 'progress' ? ' skip' : ' continue',
+      model.kind === 'progress' ? ' skip' : model.width < 20 ? ' next' : ' continue',
       x + 8,
       choiceY,
       TEXT_PALETTE.text,

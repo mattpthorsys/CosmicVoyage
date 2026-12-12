@@ -196,7 +196,7 @@ export class MissionJournal {
       subtitle: 'ACTIVE CONTRACTS / * TRACKED',
       columns: ['CONTRACT', 'DESTINATION', 'STATUS', 'PAY'],
       widths: [30, 22, 13, 10],
-      rows: entries.map((entry) => {
+      rows: entries.map((entry, index) => {
         const { mission, completedObjectiveIds, haulStage, status } = entry;
         const objective = mission.objectives.find((item) => !completedObjectiveIds?.includes(item.id));
         const destination =
@@ -226,7 +226,9 @@ export class MissionJournal {
             mission.rewardCredits.toLocaleString() + ' Cr',
           ],
           detail:
-            entry.nextStep ?? `${mission.title} / ${stage} / ${destination} / ${mission.originStarbaseName}`,
+            (index === this.selection && this.notice) ||
+            entry.nextStep ||
+            `${mission.title} / ${stage} / ${destination} / ${mission.originStarbaseName}`,
           cellTones: [
             entry.tracked ? 'match' : 'bright',
             'cyan',
@@ -276,7 +278,11 @@ export class MissionJournal {
           'green'
         );
       else if (status === 'ACTIVE') {
-        for (const reason of Object.values(entry.objectiveShortfalls ?? {})) line(reason, 'amber');
+        // Scan shortfalls only repeat the objective label below. Keep real cargo and evidence blockers.
+        for (const [id, reason] of Object.entries(entry.objectiveShortfalls ?? {})) {
+          if (!mission.objectives.some((objective) => objective.id === id && objective.kind === 'scan'))
+            line(reason, 'amber');
+        }
       }
       line(mission.summary);
       const references = new Set<string>();
@@ -309,7 +315,7 @@ export class MissionJournal {
         const complete = entry.completedObjectiveIds
           ? entry.completedObjectiveIds.includes(objective.id)
           : status === 'READY' || status === 'COMPLETE';
-        const prefix = `${mission.objectives.length > 1 && index === landingIndex ? '> ' : ''}${complete ? 'COMPLETE' : 'NEEDED'} / `;
+        const prefix = `${!complete && destinations.length > 1 && index === landingIndex ? '> ' : ''}${complete ? 'COMPLETE' : 'NEEDED'} / `;
         line(`${prefix}${objective.targetLabel}`, complete ? 'green' : 'amber');
         const location = objective.location;
         if (objective.kind === 'delivery') {
@@ -382,25 +388,27 @@ export class MissionJournal {
     if (this.notice) {
       lines.splice(Math.min(2, lines.length), 0, { segments: [{ text: this.notice, tone: 'amber' }] });
     }
-    const width = Math.max(16, Math.min(88, cols - 12));
+    const compact = cols < 42;
+    const width = Math.max(1, Math.min(88, cols - (compact ? 8 : 12)));
     const dashboard = wrapDashboardLines(lines, width);
+    const primary =
+      entry?.mission.type === 'heavy-haul'
+        ? compact
+          ? 'ENTER haul'
+          : 'ENTER haul manifest'
+        : canSelectLanding
+          ? compact
+            ? 'ENTER site'
+            : 'ENTER select landing site'
+          : '';
+    const controls = compact
+      ? ['UP/DN scroll', primary, 'ESC back']
+      : [
+          `${entries.length > 1 ? 'Left/Right contract  ' : ''}UP/DN scroll  PGUP/DN page${entry && getMissionLandingObjectiveIndices(entry.mission).length > 1 ? '  B destination' : ''}`,
+          [primary, 'ESC return  J close'].filter(Boolean).join('  '),
+        ];
     const footer = wrapDashboardLines(
-      [
-        {
-          segments: [
-            {
-              text: `Left/Right contract  UP/DN scroll  PGUP/DN page${entry && getMissionLandingObjectiveIndices(entry.mission).length > 1 ? '  B destination' : ''}`,
-            },
-          ],
-        },
-        {
-          segments: [
-            {
-              text: `${entry?.mission.type === 'heavy-haul' ? 'ENTER haul manifest  ' : canSelectLanding ? 'ENTER select landing site  ' : ''}ESC return  J close`,
-            },
-          ],
-        },
-      ],
+      controls.filter(Boolean).map((text) => ({ segments: [{ text }] })),
       width
     ).map((item) => item.segments.map((span) => span.text).join(''));
     const visibleRowCount = getDashboardVisibleRows(dashboard.length, rows, footer.length);
@@ -416,6 +424,7 @@ export class MissionJournal {
       viewOffset: this.viewOffset,
       visibleRowCount,
       dashboard,
+      dashboardFullWidth: compact,
       dashboardReveal: this.reveal.progress,
     };
   }

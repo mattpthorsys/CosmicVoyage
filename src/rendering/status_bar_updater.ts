@@ -365,7 +365,9 @@ export class StatusBarUpdater {
       }
       @media (max-width: 560px) {
         #statusBar[data-telemetry='true'] { font-size: 12px !important; }
-        .cosmic-telemetry-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'navigation resources' 'target target'; gap: 2px 8px; }
+        .cosmic-telemetry-grid { grid-template-columns: max-content minmax(0, 1fr); grid-template-areas: 'navigation resources' 'target target'; gap: 2px 8px; }
+        .cosmic-telemetry-navigation .cosmic-telemetry-field, .cosmic-telemetry-resources .cosmic-telemetry-field { flex: none; white-space: nowrap; }
+        .cosmic-telemetry-resources { justify-content: flex-end; }
         .cosmic-telemetry-environment { display: none; }
         .cosmic-telemetry-group { gap: 2px 5px; }
         .cosmic-telemetry-field[data-priority='secondary'], .cosmic-telemetry-field[data-priority='optional'] { display: none; }
@@ -373,6 +375,7 @@ export class StatusBarUpdater {
         .cosmic-telemetry-label[data-compact-label]::after { content: attr(data-compact-label); font-size: 12px; }
         .cosmic-telemetry-target [data-field="destination-range"] { display:inline-flex; }
         .cosmic-telemetry-value[data-compact-value] { font-size: 0; overflow-wrap: anywhere; white-space: normal; }
+        .cosmic-telemetry-navigation .cosmic-telemetry-value[data-compact-value], .cosmic-telemetry-resources .cosmic-telemetry-value[data-compact-value] { white-space: nowrap; }
         .cosmic-telemetry-value[data-compact-value]::after { content: attr(data-compact-value); font-size: 12px; }
       }
     `;

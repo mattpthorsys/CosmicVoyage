@@ -7,7 +7,8 @@ import { XenobiologyService } from '../../core/xenobiology_service';
 import { generateBiosphere } from '../../entities/biology/biosphere_generator';
 import { biologyFixture } from '../fixtures/biology';
 import { MissionProgressService } from '../../core/mission_progress';
-import { localMissionTarget, missionRoute } from '../../core/mission_navigation';
+import { discardRetiredMissionMark, localMissionTarget, missionRoute } from '../../core/mission_navigation';
+import { createObservatorySnapshot } from '../../core/observatory_types';
 import { InterfaceModeController } from '../../core/modes/game_mode_controllers';
 import { OrbitModeController } from '../../core/modes/orbit_mode_controller';
 import { ScanService } from '../../core/scan_service';
@@ -135,6 +136,59 @@ function harness() {
 }
 
 describe('mission journal Game integration', () => {
+  it('retires only objective marks whose jobs ended, not independent or homeward routes', () => {
+    const catalogue = createObservatorySnapshot();
+    const port = { worldX: 12, worldY: -9, systemSlot: 0, kind: 'system' as const, name: 'Sol Port' };
+    catalogue.destination = port;
+    discardRetiredMissionMark(catalogue, () => false);
+    expect(catalogue.destination).toBe(port);
+    catalogue.destination = { ...port, missionId: 'paid' };
+    discardRetiredMissionMark(catalogue, (id) => id === 'paid');
+    expect(catalogue.destination?.missionId).toBe('paid');
+    discardRetiredMissionMark(catalogue, () => false);
+    expect(catalogue.destination).toBeNull();
+  });
+  it.each(['resolve', 'cancel', 'change body'])(
+    'respects the latest pilot choice while a requested habitat is loading: %s',
+    async (choice) => {
+      const { game, actions, parent, effects, orbit } = harness();
+      parent.discovery.level = 'surveyed';
+      vi.mocked(parent.isSurfaceReady).mockReturnValue(false);
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      vi.spyOn(parent, 'prepareSurfaceReady').mockReturnValue(pending);
+      Object.assign(game, {
+        getBiosphere: () => ({
+          sites: parent.isSurfaceReady() ? [{ id: 'site', x: 19, y: 27, label: 'Marsh' }] : [],
+        }),
+      });
+      actions.add('BIOLOGY_SITE');
+      game._processInput();
+      expect(parent.prepareSurfaceReady).toHaveBeenCalledOnce();
+      actions.clear();
+      actions.add('ENTER_SYSTEM');
+      game._processInput();
+      expect(orbit.mode).toBe('overview');
+      if (choice !== 'resolve') {
+        actions.clear();
+        actions.add(choice === 'cancel' ? 'QUIT' : 'MOVE_RIGHT');
+        game._processInput();
+      }
+      vi.mocked(parent.isSurfaceReady).mockReturnValue(true);
+      finish();
+      await pending;
+      expect(effects.land).not.toHaveBeenCalled();
+      if (choice === 'resolve') {
+        expect(orbit).toMatchObject({ mode: 'landing', landingX: 19, landingY: 27 });
+      } else {
+        expect(orbit.mode).toBe('overview');
+        expect(orbit.selectedBodyIndex).toBe(choice === 'cancel' ? 0 : 1);
+      }
+    }
+  );
+
   it('pauses a journal in place for contextual help, without passing the closing key to its parent', () => {
     const { game, journal, actions, owner, input } = harness();
     Object.assign(game, {

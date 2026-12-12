@@ -201,6 +201,7 @@ import {
 } from './observatory_types';
 import { biologySurveyReport, biologySurveySummary, habitatLandingPreview } from './biology_survey';
 import {
+  discardRetiredMissionMark,
   getMissionLandingBody,
   getMissionLandingLocation,
   getMissionLandingObjectiveIndices,
@@ -286,7 +287,7 @@ import { StarbaseController } from './starbase_controller';
 import { getOperationalCapabilities } from './operational_capabilities';
 import { SurfacePrefetchService } from './surface_prefetch';
 import { GalaxyMapController } from './galaxy_map';
-import { TelemetryField, TravelTelemetryModel } from './travel_telemetry';
+import { plainStatusText, TelemetryField, TravelTelemetryModel } from './travel_telemetry';
 import { XenobiologyService } from './xenobiology_service';
 import { SurfaceEncounterController } from './modes/surface_encounter_controller';
 import {
@@ -464,6 +465,7 @@ export class Game {
   private _encounterSystem?: SurfaceEncounterSystem;
   private biosphereCache?: WeakMap<Planet, { ready: boolean; biosphere: BiosphereDefinition | null }>;
   private habitatSelection = 0;
+  private pendingHabitat?: Planet;
   private planetMutationRegistry = new Map<string, PlanetMutationSaveData>();
   private static readonly GAME_START_UTC_MS = Date.UTC(3015, 0, 1, 0, 0, 0);
   private static readonly SYSTEM_RENDER_INTERVAL_MS = 1000 / 60;
@@ -1248,6 +1250,7 @@ export class Game {
     if (!change.ok) return change;
     const message = title ? `${title}: ${change.message}` : change.message;
     const save = withReceipt(change.save, 'HAUL', this.receiptPlace, message);
+    discardRetiredMissionMark(save.observatory, (id) => Object.hasOwn(save.activeMissions, id));
     return commitHaulChange({ ...change, save }, this.journeyCheckpointWriter, (snapshot) =>
       this.applyHaulChange(snapshot)
     );
@@ -2374,6 +2377,7 @@ export class Game {
     );
     if (!isLegacyGalaxyMigration && save.infrastructure.length)
       this.observatoryService.invalidateInfrastructure();
+    this.refreshMissionMark();
     if (this.stateManager.state === 'system') this.focusMarkedDestination();
     this.tutorialHintsShown = new Set(save.tutorialHintsShown);
     this.assistance = save.assistance ?? 'Standard';
@@ -2483,6 +2487,8 @@ export class Game {
     this._communications?.cancel();
     this.frontierSearchSerial++;
     this._terminalDialog?.close();
+    this.pendingHabitat = undefined;
+    this.habitatSelection = 0;
     this.forceFullRender = true; // Always force redraw on state change
     this.orbitModeState.invalidateScreen();
     if (newState !== 'orbit') this.orbitModeState.dossier.close();
@@ -2692,6 +2698,12 @@ export class Game {
 
   /** Publishes the contextual command hint for the current game state. */
   private _emitContextualHint(newState: GameState): void {
+    if (newState === 'starbase' || newState === 'orbit' || newState === 'planet') {
+      // Flight messages must never spill onto a port, orbital console or surface display.
+      this.terminalOverlay.clear();
+      this.astrometricOverlay.clear();
+      if (newState === 'starbase') return;
+    }
     if (newState === 'system' && this.stateManager.currentSystem) {
       const system = this.stateManager.currentSystem;
       if (this.autoScannedSystemName !== system.name) {
@@ -2731,15 +2743,6 @@ export class Game {
       this.tutorialHintsShown.add('orbit');
       this.terminalOverlay.addMessage(
         `<h>Orbit:</h> choose a body, inspect the scan, then select a landing site.`
-      );
-    } else if (
-      newState === 'starbase' &&
-      this.stateManager.currentStarbase &&
-      !this.tutorialHintsShown.has('starbase')
-    ) {
-      this.tutorialHintsShown.add('starbase');
-      this.terminalOverlay.addMessage(
-        `<h>Starbase:</h> Arrows browse, Enter selects, Esc returns to Overview, L departs.`
       );
     }
   }
@@ -4587,6 +4590,11 @@ export class Game {
     }
 
     if (dx !== 0 || dy !== 0) {
+      const currentState = this.stateManager.state;
+      // Holding a menu arrow is not manual thrust and must not cancel an approach.
+      if ((currentState === 'hyperspace' || currentState === 'system') && !this.travelMode.commandMoving) {
+        return;
+      }
       this.travelMode.approachTargetSignature = null;
       // Clear non-critical status messages when moving
       if (this.statusMessage && !/(error|fail|cannot|mined|sold|scan|purchased)/i.test(this.statusMessage)) {
@@ -4596,10 +4604,6 @@ export class Game {
       const isFine = this.inputManager.isActionActive('FINE_CONTROL');
       const isBoost = this.inputManager.isActionActive('BOOST');
       const useFine = isFine && !isBoost;
-      const currentState = this.stateManager.state;
-      if ((currentState === 'hyperspace' || currentState === 'system') && !this.travelMode.commandMoving) {
-        return;
-      }
       if (currentState === 'planet' && (this.surfaceMode.mapExpanded || this.surfaceLegendOpen)) {
         return;
       }
@@ -5299,6 +5303,14 @@ export class Game {
     return body?.name === observation.bodyName ? body : undefined;
   }
 
+  /** Reconcile the live navigation mark after hand-in, cancellation or restoring a checkpoint. */
+  private refreshMissionMark(): void {
+    discardRetiredMissionMark(
+      this._observatoryService?.snapshot,
+      (id) => this.missionProgress.getMission(id)?.id === id
+    );
+  }
+
   /** An arrival can focus a source, but thrust always requires explicit pilot input. */
   private focusMarkedDestination(): void {
     const system = this.stateManager.currentSystem;
@@ -5357,7 +5369,9 @@ export class Game {
     } else if (
       state === 'starbase' &&
       entry.status === 'READY' &&
-      this.stateManager.currentStarbase?.name === mission.originStarbaseName
+      (mission.originStarbaseId
+        ? this.stateManager.currentStarbase?.id === mission.originStarbaseId
+        : this.stateManager.currentStarbase?.name === mission.originStarbaseName)
     ) {
       this.missionJournal.notice = 'Claim here through Missions.';
     } else
@@ -5422,8 +5436,48 @@ export class Game {
     this._publishStatusUpdate();
   }
 
+  /** Resolve the requested habitat once terrain is ready. Never confirm a landing for the pilot. */
+  private selectOrbitHabitat(parent: Planet): void {
+    const body = this.orbitModeState.getSelectedBody(parent);
+    if (!hasDiscoveryLevel(body.discovery.level, 'surveyed')) {
+      this.statusMessage = 'Orbital survey required to resolve habitat landing coordinates.';
+      return;
+    }
+    const biosphere = this.getBiosphere(body);
+    if (biosphere && !body.isSurfaceReady()) {
+      this.pendingHabitat = body;
+      this.statusMessage = 'Resolving habitats. The landing cursor will move when ready.';
+      this.requestSurfacePreparation(body);
+      return;
+    }
+    const sites = biosphere?.sites ?? [];
+    const site = sites.length ? sites[(this.habitatSelection ?? 0) % sites.length] : undefined;
+    if (!site || !this.orbitModeState.selectLandingSite(parent, body, site.x, site.y, site.label)) {
+      this.statusMessage = 'No accessible biological signatures.';
+      return;
+    }
+    this.habitatSelection = (this.habitatSelection ?? 0) + 1;
+    const preview = habitatLandingPreview(site, this.xenobiology.snapshot);
+    this.orbitModeState.alert = this.statusMessage = `${preview[0]}. ${preview[1]}. D dossier; Enter lands.`;
+  }
+
   /** A foreground command picker always consumes input before the screen it covers. */
   private _processInput(): void {
+    if (this.pendingHabitat && this.inputManager.wasAnyKeyJustPressed()) {
+      // An early confirmation must not switch to the default landing point underneath a pending site.
+      if (
+        ['ENTER_SYSTEM', 'PRIMARY_ACTION', 'ACTIVATE_LAND_LIFTOFF', 'BIOLOGY_SITE'].some((action) =>
+          this.inputManager.wasActionJustPressed(action)
+        )
+      )
+        return;
+      this.pendingHabitat = undefined;
+      if (this.inputManager.wasActionJustPressed('QUIT')) {
+        this.statusMessage = 'Habitat selection cancelled.';
+        this._publishStatusUpdate();
+        return;
+      }
+    }
     if (
       this.commandPalette ||
       (!this.screenTransition.isActive && this.inputManager.wasActionJustPressed('MORE_COMMANDS'))
@@ -5543,30 +5597,8 @@ export class Game {
     ) {
       const parent = this.stateManager.currentOrbitReferencePlanet;
       if (parent) {
-        const body = this.orbitModeState.getSelectedBody(parent);
-        if (!hasDiscoveryLevel(body.discovery.level, 'surveyed')) {
-          this.statusMessage = 'Orbital survey required to resolve habitat landing coordinates.';
-          this.forceFullRender = true;
-          return;
-        }
-        const biosphere = this.getBiosphere(body);
-        const sites = biosphere?.sites ?? [];
-        if (sites.length) {
-          const site = sites[(this.habitatSelection ?? 0) % sites.length];
-          this.habitatSelection = (this.habitatSelection ?? 0) + 1;
-          this.orbitModeState.mode = 'landing';
-          this.orbitModeState.landingX = site.x;
-          this.orbitModeState.landingY = site.y;
-          const preview = habitatLandingPreview(site, this.xenobiology.snapshot);
-          this.orbitModeState.alert =
-            this.statusMessage = `${preview[0]}. ${preview[1]}. D dossier; Enter lands.`;
-          this.orbitModeState.invalidateScreen();
-        } else {
-          if (biosphere && !body.isSurfaceReady()) this.requestSurfacePreparation(body);
-          this.statusMessage = biosphere
-            ? 'Habitat coordinates resolving; press B once surface preparation finishes.'
-            : 'No accessible biological signatures.';
-        }
+        this.selectOrbitHabitat(parent);
+
         this.forceFullRender = true;
         this._publishStatusUpdate();
       }
@@ -9603,16 +9635,12 @@ export class Game {
         const overlayStart = performance.now();
         this.renderer.clearOverlay();
         this.renderTravelDateTimeHud();
-        if (!this.shouldSuppressHudForeground()) {
+        if (!this.shouldSuppressHudForeground() && currentState !== 'starbase') {
           this.astrometricOverlay.render(
             this.renderer.getOverlayContext(),
             this.renderer.getCharWidthPx(),
             this.renderer.getCharHeightPx()
           );
-        }
-
-        // Draw Terminal Overlay on top
-        if (!this.shouldSuppressHudForeground()) {
           this.terminalOverlay.render(
             this.renderer.getOverlayContext(),
             this.renderer.getOverlayCanvas().width,
@@ -9672,7 +9700,9 @@ export class Game {
       (this.stateManager.state === 'hyperspace' ||
         this.stateManager.state === 'system' ||
         this.stateManager.state === 'orbit' ||
-        this.stateManager.state === 'starbase') &&
+        (this.stateManager.state === 'starbase' &&
+          (this.renderer?.getGridCols?.() ?? 80) >= 54 &&
+          (this.renderer?.getGridRows?.() ?? 25) >= 24)) &&
       !this.shouldSuppressHudForeground()
     );
   }
@@ -10049,6 +10079,7 @@ export class Game {
       {
         id: 'fuel',
         label: 'FUEL',
+        compactLabel: 'F',
         value: `${this.player.resources.fuel.toFixed(0)}/${this.player.resources.maxFuel.toFixed(0)}`,
         tone:
           this.player.resources.fuel / Math.max(1, this.player.resources.maxFuel) < 0.2
@@ -10319,6 +10350,9 @@ export class Game {
       resources.unshift({
         id: 'rover',
         label: 'ROVER',
+        compactLabel: 'RV',
+        compactValue:
+          rover.deployed && !rover.onFoot ? `${rover.fuel.toFixed(0)}/${rover.maxFuel}` : roverState,
         value: `${roverState} ${rover.fuel.toFixed(0)}/${rover.maxFuel}`,
         tone: rover.fuel <= 0 ? 'warning' : 'default',
       });
@@ -10344,7 +10378,7 @@ export class Game {
 
     const starbase = this.stateManager.currentStarbase;
     telemetry.mode = 'STARBASE';
-    telemetry.navigation = [{ id: 'mode', label: 'NAV', value: 'DOCKED', tone: 'signal' }];
+    telemetry.navigation = [{ id: 'mode', label: 'NAV', compactLabel: 'N', value: 'DOCKED', tone: 'signal' }];
     telemetry.target = [
       { id: 'station', label: 'STATION', value: starbase?.name || 'UNRESOLVED', tone: 'signal' },
     ];
@@ -10354,7 +10388,7 @@ export class Game {
 
   /** Gives player-facing action results a bounded lifetime in the event line. */
   private getTelemetryNotification(): Pick<TravelTelemetryModel, 'notification' | 'notificationTone'> {
-    const message = this.statusMessage.trim();
+    const message = plainStatusText(this.statusMessage);
     const isStateReading = !message || message === this.currentStateUpdateStatus;
     const now = performance.now();
     if (!isStateReading && message !== this.lastNotificationSource) {
@@ -10368,7 +10402,12 @@ export class Game {
     return {
       notification: message,
       notificationTone:
-        lower.includes('error') || lower.includes('cannot') || lower.includes('fail') ? 'warning' : 'signal',
+        /^\s*(?:\[-W-\]|<[ew]>)/i.test(this.statusMessage) ||
+        lower.includes('error') ||
+        lower.includes('cannot') ||
+        lower.includes('fail')
+          ? 'warning'
+          : 'signal',
     };
   }
 
@@ -10434,7 +10473,8 @@ export class Game {
         ],
       };
     if (this.interfaceMode.is('mission-journal')) {
-      const selected = this.missionJournal.selected(this.getMissionJournalEntries());
+      const entries = this.getMissionJournalEntries();
+      const selected = this.missionJournal.selected(entries);
       if (this.missionJournal.listOpen && selected) {
         const list = menuCommands('mission journal', 'Details', false);
         list.buttons.splice(-1, 0, commandButton('navigate', 'Navigate', 'TARGET_MENU', { key: 'N' }));
@@ -10453,8 +10493,12 @@ export class Game {
           ...(selected
             ? [commandButton('track', selected.tracked ? 'Untrack' : 'Track', 'TRADE', { key: 'T' })]
             : []),
-          commandButton('previous', 'Previous', 'MOVE_LEFT', { key: 'Left' }),
-          commandButton('next', 'Next', 'MOVE_RIGHT', { key: 'Right' }),
+          ...(entries.length > 1
+            ? [
+                commandButton('previous', 'Previous', 'MOVE_LEFT', { key: 'Left' }),
+                commandButton('next', 'Next', 'MOVE_RIGHT', { key: 'Right' }),
+              ]
+            : []),
           commandButton('scroll-up', 'Scroll up', 'MOVE_UP', { key: 'Up' }),
           commandButton('scroll-down', 'Scroll down', 'MOVE_DOWN', { key: 'Down' }),
           ...(selected && getMissionLandingObjectiveIndices(selected.mission).length > 1
@@ -11083,6 +11127,25 @@ export class Game {
     void planet
       .prepareSurfaceReady()
       .then(() => {
+        if (this.pendingHabitat === planet) {
+          this.pendingHabitat = undefined;
+          const parent = this.stateManager.currentOrbitReferencePlanet;
+          if (
+            this.stateManager.state === 'orbit' &&
+            parent &&
+            this.orbitModeState.getSelectedBody(parent) === planet &&
+            this.interfaceMode.kind === 'none' &&
+            !this.orbitModeState.dossier.isOpen &&
+            !this.terminalDialog.isOpen &&
+            !this.commandPalette &&
+            !this.isDestroyed
+          ) {
+            this.selectOrbitHabitat(parent);
+            this.forceFullRender = true;
+            this._publishStatusUpdate();
+          }
+          return;
+        }
         if (this.interfaceMode.is('science-log') && this.getScienceLandingBody() === planet) {
           this.scienceLog.notice = 'Terrain ready. Enter selects the recorded habitat.';
           this.forceFullRender = true;
@@ -11121,6 +11184,7 @@ export class Game {
         }
       })
       .finally(() => {
+        if (this.pendingHabitat === planet) this.pendingHabitat = undefined;
         if (this.preparingSurfacePlanet === planet) {
           this.preparingSurfacePlanet = null;
         }
@@ -11137,7 +11201,7 @@ export class Game {
       rows,
       canvasHeight: this.renderer.getCanvas().height,
       charHeight: this.renderer.getCharHeightPx(),
-      statusMessage: this.statusMessage,
+      statusMessage: plainStatusText(this.statusMessage),
     });
   }
 
@@ -11424,6 +11488,7 @@ export class Game {
         return;
       }
       this.player.resources.credits += handedIn.rewardCredits;
+      this.refreshMissionMark();
       this.player.awardCrewExperience('communication', 12);
       this.player.awardCrewExperience('astroscience', 8);
       this.starbaseMode.alert = `Contract settled: ${handedIn.title}. Payment ${handedIn.rewardCredits.toLocaleString()} Cr.`;
@@ -11560,6 +11625,7 @@ export class Game {
   private checkpointDepotContract(outcome: DepotContractCheckpoint): void {
     if (!this.journeyCheckpointWriter) return;
     const save = withReceipt(this.createSaveGame(), 'MISSION', this.receiptPlace, outcome.message);
+    discardRetiredMissionMark(save.observatory, (id) => Object.hasOwn(outcome.missions.activeMissions, id));
     this.journeyCheckpointWriter({
       ...save,
       ...outcome.missions,
@@ -11612,7 +11678,10 @@ export class Game {
         ? this.depotContracts.settle(missionId, station, (outcome) => this.checkpointDepotContract(outcome))
         : this.depotContracts.cancel(missionId, station, (outcome) => this.checkpointDepotContract(outcome));
     this.statusMessage = this.starbaseMode.alert = result.message;
-    if (result.ok) this.recordReceipt('MISSION', result.message);
+    if (result.ok) {
+      this.refreshMissionMark();
+      this.recordReceipt('MISSION', result.message);
+    }
     if (result.ok && result.credits)
       eventManager.publish(GameEvents.PLAYER_CREDITS_CHANGED, {
         newCredits: this.player.resources.credits,
@@ -11652,6 +11721,7 @@ export class Game {
     this.statusMessage = this.starbaseMode.alert = result.message;
     this.forceFullRender = true;
     if (!result.ok) return;
+    this.refreshMissionMark();
     this.recordReceipt('MISSION', result.message);
     this.player.awardCrewExperience('communication', 12);
     this.player.awardCrewExperience('astroscience', 8);

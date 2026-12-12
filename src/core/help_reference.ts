@@ -9,15 +9,17 @@ import type { TerminalDialogSpec } from './terminal_dialog';
 export function createContextHelp(bar: CommandBarModel, cue?: string): TerminalDialogSpec<never> {
   const lines: TextDashboardLine[] = [];
   const recommended = recommendedCommand(bar);
+  const buttons = orderedCommands(bar);
+  const keyWidth = Math.max(0, ...buttons.map((button) => (button.key ?? 'MENU').length));
   if (cue) lines.push({ segments: [{ text: cue, tone: 'amber', font: 'thin' }] });
   lines.push({ segments: [{ text: 'AVAILABLE HERE', tone: 'cyan', font: 'thick' }] });
-  for (const button of orderedCommands(bar)) {
+  for (const button of buttons) {
     const disabled = button.enabled === false;
     const detail = button.blockedReason ?? button.detail;
     lines.push({
       segments: [
         {
-          text: (button.key?.toUpperCase() ?? 'MENU').padEnd(9) + ' ',
+          text: (button.key?.toUpperCase() ?? 'MENU').padEnd(keyWidth) + ' ',
           font: 'thick',
           tone: disabled ? 'amber' : button === recommended ? 'green' : 'cyan',
         },

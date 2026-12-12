@@ -50,6 +50,30 @@ describe('terminal dialog drawing', () => {
     expect(cells[0].char).toBe('@');
   });
 
+  it('keeps both choices visible on a phone-sized 20-column terminal', () => {
+    const buffer = new ScreenBuffer(
+      { width: 160, height: 144 } as HTMLCanvasElement,
+      { clearRect: vi.fn(), fillRect: vi.fn(), fillText: vi.fn() } as unknown as CanvasRenderingContext2D
+    );
+    buffer.updateDimensions(20, 12, 8, 12);
+    const dialog = new TerminalDialog<string>();
+    dialog.open({
+      title: 'ACCEPT MISSION',
+      kind: 'confirmation',
+      intent: 'accept',
+      lines: [{ segments: [{ text: 'Payment 1,400 Cr' }] }],
+    });
+    const model = dialog.createModel(20, 12);
+    drawTerminalDialog(buffer, model);
+    const grid = (buffer as unknown as { newBuffer: CellState[] }).newBuffer
+      .map((cell) => cell.char)
+      .join('');
+    expect(grid).toContain('ACCEPT MISSION');
+    expect(grid).toContain('Payment');
+    expect(grid).toContain('[Y] YES');
+    expect(grid).toContain('[N] NO');
+  });
+
   it('fades the whole foreground canvas with clamped opacity and restores context state', () => {
     const opacities: number[] = [];
     const ctx = {

@@ -20,6 +20,12 @@
         background-color: #000000;
         /* Canvas margin is now handled by JS/TS in fitToScreen */
       }
+      /* Match the intrinsic grid and the two absolutely positioned HUD layers exactly.
+         Stretching a flex item by even half a cell blurs pixel fonts and shifts targeting. */
+      #gameCanvas {
+        align-self: flex-start;
+        flex: none;
+      }
       #gameCanvasOrbit,
       #gameCanvasOverlay {
         position: absolute;
@@ -213,6 +219,33 @@
       }
       #gameMenu .app-hint {
         color: #67a79a;
+      }
+      @media (max-width: 500px) {
+        .app-panel {
+          width: calc(100vw - 20px);
+        }
+        .app-header,
+        .app-copy,
+        .app-hint {
+          margin-inline: 10px;
+        }
+        .app-header {
+          gap: 8px;
+        }
+        .app-panel h2 {
+          font-size: 14px;
+          letter-spacing: 0;
+        }
+        .app-eyebrow,
+        .app-bearing {
+          font-size: 10px;
+          letter-spacing: 0;
+        }
+        .app-actions button {
+          padding-inline: 10px;
+          font-size: 12px;
+          line-height: 1.35;
+        }
       }
       @media (max-height: 680px) {
         .app-panel {

@@ -44,6 +44,25 @@ function reusedCanvas() {
 }
 
 describe('renderer buffer lifecycle', () => {
+  it('coalesces a changing command strip into the next repaint, never clearing a finished frame', () => {
+    const { facade, canvas } = reusedCanvas();
+    facade.fitToScreen();
+    facade.consumeLayoutInvalidation();
+    const bar = { offsetHeight: 32 };
+    const before = canvas.height;
+    Object.assign((facade as any).commandStripUpdater, {
+      getElement: () => bar,
+      update: () => {
+        bar.offsetHeight += 16;
+      },
+    });
+    (facade as any)._handleCommandStripUpdate({ actions: [] });
+    (facade as any)._handleCommandStripUpdate({ actions: [] });
+    expect(canvas.height).toBe(before);
+    expect(facade.consumeLayoutInvalidation()).toBe(true);
+    expect(canvas.height).toBe(before - 32);
+    expect(facade.consumeLayoutInvalidation()).toBe(false);
+  });
   it('invalidates projected scene caches after a discontinuous world arrival', () => {
     const { facade } = reusedCanvas();
     facade.invalidateWorldScene();

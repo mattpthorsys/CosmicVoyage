@@ -1471,7 +1471,14 @@ export class SceneRenderer {
     if (!model.rows.length) write('No records', 4, TEXT_PALETTE.textDim);
     model.rows.slice(start, start + count).forEach((row, i) => {
       const active = start + i === model.selectedIndex;
-      const name = model.columns[0] === 'KEY' ? row.cells.join(' ') : row.cells[0];
+      const name =
+        model.columns[0] === 'KEY'
+          ? row.cells.filter(Boolean).join(' ')
+          : model.columns[0] === 'TYPE' && model.columns[1] === 'NAME'
+            ? row.cells[1] + ' / ' + row.cells[0]
+            : model.columns[0] === 'LOG'
+              ? row.cells[1] + ' / ' + row.cells[3]
+              : row.cells[0];
       this.screenBuffer.drawString(
         ((active ? '> ' : '  ') + (name ?? '')).slice(0, width).padEnd(width),
         2,
@@ -1485,9 +1492,16 @@ export class SceneRenderer {
     });
     const selected = model.rows[model.selectedIndex];
     if (selected) {
-      const text = [selected.cells.join(' / '), selected.detail].filter(Boolean).join('  ');
+      const text = selected.cells.filter(Boolean).join(' / ');
       const lines = wrapDashboardLines(
-        [{ segments: [{ text, font: 'thin', tone: selected.disabled ? 'amber' : 'cyan' }] }],
+        [
+          { segments: [{ text, font: 'thin', tone: selected.disabled ? 'amber' : 'cyan' }] },
+          {
+            segments: selected.detailSegments ?? [
+              { text: selected.detail ?? '', font: 'thin', tone: selected.detailTone ?? 'normal' },
+            ],
+          },
+        ],
         width
       );
       lines

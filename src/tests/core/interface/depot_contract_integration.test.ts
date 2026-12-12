@@ -125,7 +125,7 @@ describe('robotic contract interface', () => {
       rows,
       false
     );
-    const width = Math.max(16, Math.min(88, cols - 12));
+    const width = Math.min(88, cols - (model.dashboardFullWidth ? 8 : 12));
     const text = model.dashboard!.flatMap((line) => line.segments.map((span) => span.text)).join(' ');
     expect(text).toContain('CLAIMABLE');
     expect(text).toContain('Ship hold required');

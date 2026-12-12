@@ -28,6 +28,7 @@ function createTravelHarness(state: 'hyperspace' | 'system', pressed: string): a
     travelCommandMoving: true,
     travelCommandSelection: 0,
     terminalOverlay: { clear: vi.fn(), addMessageLines: vi.fn(), addMessage: vi.fn() },
+    astrometricOverlay: { clear: vi.fn() },
     getCurrentHyperspaceSurvey: () => ({
       nearestSystemContact: null,
       medium: { label: 'quiet', sensorRangeMultiplier: 1 },
@@ -316,6 +317,8 @@ describe('travel command menu', () => {
     game._emitContextualHint('planet');
     expect(game.surfaceNotifications).toContain('Surface operations online.');
     expect(game.terminalOverlay.addMessage).not.toHaveBeenCalled();
+    expect(game.terminalOverlay.clear).toHaveBeenCalledOnce();
+    expect(game.astrometricOverlay.clear).toHaveBeenCalledOnce();
     game._emitContextualHint('planet');
     expect(game.surfaceNotifications).toEqual(['Surface operations online.']);
   });

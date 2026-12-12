@@ -199,6 +199,9 @@ describe('Game main render signatures', () => {
 
     game.stateManager.state = 'starbase';
     expect(game.isTravelDateTimeHudVisible()).toBe(true);
+    game.renderer = { getGridCols: () => 24, getGridRows: () => 42 };
+    expect(game.isTravelDateTimeHudVisible()).toBe(false);
+    game.renderer = { getGridCols: () => 90, getGridRows: () => 40 };
 
     game.targetMenuOpen = true;
     expect(game.isTravelDateTimeHudVisible()).toBe(false);
@@ -206,6 +209,25 @@ describe('Game main render signatures', () => {
     game.targetMenuOpen = false;
     game.stateManager.state = 'planet';
     expect(game.isTravelDateTimeHudVisible()).toBe(false);
+  });
+
+  it('removes transient flight graphics when docking, including in Classic mode', () => {
+    const game = createRenderGateHarness();
+    game.assistance = 'Classic';
+    game.terminalOverlay = { clear: vi.fn() };
+    game.astrometricOverlay = { clear: vi.fn() };
+    game._emitContextualHint('starbase');
+    expect(game.terminalOverlay.clear).toHaveBeenCalledOnce();
+    expect(game.astrometricOverlay.clear).toHaveBeenCalledOnce();
+  });
+
+  it('keeps warning tone and message text, not terminal colour codes, in telemetry', () => {
+    const game = createRenderGateHarness();
+    game.statusMessage = '[-W-]No <hl>local star</hl> detected.</w>';
+    expect(game.getTelemetryNotification()).toEqual({
+      notification: 'No local star detected.',
+      notificationTone: 'warning',
+    });
   });
 
   it('pauses the game clock in menus and starbase but not orbit', () => {

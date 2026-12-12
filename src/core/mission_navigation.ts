@@ -6,11 +6,21 @@ import { isBiologicalMissionObjective } from './mission_board';
 import { findSystemPlanetByPath, getSystemPlanetPaths } from './save_game';
 import { createBiologicalReference } from './biological_mission_guidance';
 import type { MissionJournalEntry } from './mission_journal';
+import type { ObservatorySnapshot } from './observatory_types';
 import type { NavigationMarker } from '../entities/navigation_marker';
 import type { Starbase } from '../entities/starbase';
 import type { StellarBody } from '../entities/stellar_body';
 import { resolveHaulNavigation } from './haul_navigation';
 import { systemAddress } from './system_orbit_state';
+
+/** A journal mark belongs to one open job. Independent survey marks and homeward routes have no job ID. */
+export function discardRetiredMissionMark(
+  catalogue: ObservatorySnapshot | undefined,
+  isActive: (id: string) => boolean
+): void {
+  const id = catalogue?.destination?.missionId;
+  if (catalogue && id && !isActive(id)) catalogue.destination = null;
+}
 
 /** Compares the complete projected address, including crowded cells' resolved-system slots. */
 export function isMissionSystem(address: MissionSystemAddress, system: SolarSystem): boolean {

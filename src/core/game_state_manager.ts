@@ -388,7 +388,7 @@ export class GameStateManager {
       // Prepare surface and update state if successful
       const newState = this._prepareSurfaceAndLand(nearbyObject);
       if (newState) {
-        this.statusMessage = STATUS_MESSAGES.SYSTEM_LAND_APPROACHING(nearbyObject.name);
+        this.statusMessage = 'Docked at ' + nearbyObject.name + '.';
         logger.info(`[GameStateManager] Successfully landed/docked at ${nearbyObject.name}`);
         return nearbyObject; // Return the object landed on/docked at
       } else {
