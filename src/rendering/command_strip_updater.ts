@@ -283,14 +283,18 @@ export class CommandStripUpdater {
         .cosmic-command-button-green { animation: none; }
       }
       .cosmic-command-layout { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px; align-items: center; }
+      .cosmic-command-layout button[hidden] { display:none !important; }
+      .cosmic-command-layout button { max-width:100%; white-space:normal !important; overflow-wrap:anywhere; }
       .cosmic-command-primary, .cosmic-command-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
-      .cosmic-command-actions { justify-content: flex-end; }
+      .cosmic-command-actions { justify-content: flex-start; }
+      .cosmic-command-primary:empty { display:none; }
+      .cosmic-command-actions:only-child, .cosmic-command-primary:empty + .cosmic-command-actions { grid-column:1/-1; }
       @media (max-width: 720px) {
         .cosmic-command-layout { grid-template-columns: 1fr; gap: 4px; }
         .cosmic-command-actions { justify-content: flex-start; }
       }
       @media (max-width: 460px) {
-        .cosmic-command-layout button { padding: 3px 5px !important; }
+        .cosmic-command-layout button { padding: 4px 5px !important; font-size:12px !important; }
       }
     `;
     document.head.appendChild(style);

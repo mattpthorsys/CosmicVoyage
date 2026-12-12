@@ -74,6 +74,7 @@ export const CONFIG = {
     ENTER_SYSTEM: 'Enter',
     PRIMARY_ACTION: ' ',
     CYCLE_TARGET: 'Tab',
+    MORE_COMMANDS: '.',
     TARGET_MENU: 'n',
     SHIP_MENU: 'o',
     ROVER_CARGO: 'i',

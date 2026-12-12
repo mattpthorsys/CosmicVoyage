@@ -325,6 +325,7 @@ export class StatusBarUpdater {
       if (field.compactValue) entry.value.dataset.compactValue = field.compactValue;
       else delete entry.value.dataset.compactValue;
       entry.root.hidden = false;
+      entry.root.dataset.field = field.id;
       entry.root.dataset.tone = field.tone || 'default';
       entry.root.dataset.priority = field.priority || 'essential';
       entry.value.title = field.value;
@@ -345,6 +346,8 @@ export class StatusBarUpdater {
       .cosmic-telemetry-resources { grid-area: resources; }
       .cosmic-telemetry-group { min-width: 0; display: flex; align-items: baseline; gap: 3px 9px; flex-wrap: wrap; }
       .cosmic-telemetry-field { min-width: 0; display: inline-flex; gap: .45ch; align-items: baseline; }
+      .cosmic-telemetry-field[hidden] { display: none !important; }
+      .cosmic-telemetry-value, .cosmic-telemetry-event { font-family: ${CONFIG.THIN_FONT_FAMILY}; }
       .cosmic-telemetry-label { color: ${TEXT_PALETTE.textMuted}; }
       .cosmic-telemetry-value { min-width: 0; color: ${TEXT_PALETTE.text}; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
       .cosmic-telemetry-target .cosmic-telemetry-field { flex: 1 1 auto; }
@@ -362,12 +365,14 @@ export class StatusBarUpdater {
       }
       @media (max-width: 560px) {
         #statusBar[data-telemetry='true'] { font-size: 12px !important; }
-        .cosmic-telemetry-grid { grid-template-columns: minmax(0, .7fr) minmax(0, 1.7fr); gap: 2px 8px; }
-        .cosmic-telemetry-group { gap: 2px 5px; flex-wrap: nowrap; }
+        .cosmic-telemetry-grid { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'navigation resources' 'target target'; gap: 2px 8px; }
+        .cosmic-telemetry-environment { display: none; }
+        .cosmic-telemetry-group { gap: 2px 5px; }
         .cosmic-telemetry-field[data-priority='secondary'], .cosmic-telemetry-field[data-priority='optional'] { display: none; }
         .cosmic-telemetry-label[data-compact-label] { font-size: 0; white-space: nowrap; }
         .cosmic-telemetry-label[data-compact-label]::after { content: attr(data-compact-label); font-size: 12px; }
-        .cosmic-telemetry-value[data-compact-value] { font-size: 0; overflow-wrap: normal; white-space: nowrap; }
+        .cosmic-telemetry-target [data-field="destination-range"] { display:inline-flex; }
+        .cosmic-telemetry-value[data-compact-value] { font-size: 0; overflow-wrap: anywhere; white-space: normal; }
         .cosmic-telemetry-value[data-compact-value]::after { content: attr(data-compact-value); font-size: 12px; }
       }
     `;

@@ -112,6 +112,7 @@ import {
 } from './mission_board';
 import { MissionProgressService } from './mission_progress';
 import { MissionJournal, type MissionJournalEntry } from './mission_journal';
+import { CommandPalette, compactCommands } from './command_palette';
 import { missionCue, type FlightCue } from './mission_guidance';
 import { ScienceLog } from './science_log';
 import { ObservatoryController, type ObservatoryScreenModel } from './observatory';
@@ -1681,6 +1682,7 @@ export class Game {
   private lastOverlayRenderAt: number = Number.NEGATIVE_INFINITY;
   private lastPublishedStatusSignature: string = '';
   private lastPublishedCommandSignature: string = '';
+  private commandPalette?: CommandPalette;
   private lastHyperspaceUpdateSignature: string = '';
   private lastHyperspaceUpdateStatus: string = '';
   private currentStateUpdateStatus: string = '';
@@ -2501,6 +2503,10 @@ export class Game {
   /** Handles command bar action. */
   private _handleCommandBarAction(data?: { id?: string; action?: string }): void {
     if (!data?.action) return;
+    if (this.commandPalette || data.action === 'MORE_COMMANDS') {
+      this.handleCommandPalette(data.action);
+      return;
+    }
     if (this.screenTransition.isActive) {
       if (data.action === 'TRANSITION_SKIP' || data.action === 'ENTER_SYSTEM') this.screenTransition.skip();
       this.forceFullRender = true;
@@ -2671,6 +2677,7 @@ export class Game {
   private _handleResize = (): void => {
     logger.debug('[Game] Handling window resize...');
     this.renderer.fitToScreen();
+    this._publishStatusUpdate();
     // Update terminal overlay dimensions if needed
     this.terminalOverlay.updateCharDimensions(this.renderer.getCharHeightPx());
     this.forceFullRender = true; // Force redraw after resize
@@ -5195,8 +5202,36 @@ export class Game {
     );
   }
 
-  /** Processes all input for the current frame by calling helper methods. */
+  /** Suspend the parent view while browsing, then dispatch the same action as a button click. */
+  private handleCommandPalette(action: string): void {
+    if (!this.commandPalette) {
+      const model = this.createCommandBarModel(this.getCurrentAvailableActions());
+      const cue = this.getTrackedCue();
+      if (cue && (this.interfaceMode.kind === 'none' || this.interfaceMode.kind === 'xenobiology'))
+        model.recommendedButtonId = cue.button ?? null;
+      this.commandPalette = new CommandPalette(model);
+    } else {
+      const choice = this.commandPalette.input(action, this.renderer.getGridRows());
+      if (choice) {
+        this.commandPalette = undefined;
+        this.inputManager.clearState();
+        if (choice !== 'close') this._handleCommandBarAction(choice);
+      }
+    }
+    this.forceFullRender = true;
+    this._publishStatusUpdate();
+  }
+
+  /** A foreground command picker always consumes input before the screen it covers. */
   private _processInput(): void {
+    if (
+      this.commandPalette ||
+      (!this.screenTransition.isActive && this.inputManager.wasActionJustPressed('MORE_COMMANDS'))
+    ) {
+      const action = this.inputManager.justPressedActions.values().next().value;
+      if (action) this.handleCommandPalette(action);
+      return;
+    }
     if (this.screenTransition.isActive) {
       if (
         ['ENTER_SYSTEM', 'PRIMARY_ACTION', 'QUIT', 'LEAVE_SYSTEM'].some((action) =>
@@ -6073,6 +6108,7 @@ export class Game {
   // --- Game State Update ---
   /** Updates. */
   private _update(deltaTime: number): void {
+    if (this.commandPalette) return;
     if (this.screenTransition.isActive) {
       this.updateHaulVoyageTransition(deltaTime);
       return;
@@ -9149,6 +9185,15 @@ export class Game {
         const fullCanvasRepaint = this.forceFullRender;
         this.renderer.clear(fullCanvasRepaint);
 
+        if (this.commandPalette) {
+          this.renderer.drawTextModalTable(
+            this.commandPalette.model(this.renderer.getGridRows(), this.renderer.getGridCols())
+          );
+          this.renderer.renderBufferFull();
+          this.renderer.clearOverlay();
+          this.lastMainRenderSignature = '';
+          return;
+        }
         // Instruments own the entire foreground; do not stage planet rasters underneath them.
         if (this.interfaceMode.is('observatory'))
           this.renderer.drawObservatory(this.createObservatoryModel());
@@ -9339,7 +9384,6 @@ export class Game {
           this.renderer.drawTerminalDialog(
             this.terminalDialog.createModel(this.renderer.getGridCols(), this.renderer.getGridRows())
           );
-
         if (fullCanvasRepaint) {
           this.renderer.renderBufferFull();
         } else {
@@ -9399,6 +9443,7 @@ export class Game {
   /** Returns whether the active interface should hide foreground HUD elements. */
   private shouldSuppressHudForeground(): boolean {
     return (
+      !!this.commandPalette ||
       this.terminalDialog.isOpen ||
       this.screenTransition.isActive ||
       this.interfaceMode.is('haul-manifest') ||
@@ -9456,6 +9501,7 @@ export class Game {
   /** Returns whether game clock paused. */
   private isGameClockPaused(): boolean {
     return (
+      !!this.commandPalette ||
       this.terminalDialog.isOpen ||
       this.screenTransition.isActive ||
       this.interfaceMode.is('haul-manifest') ||
@@ -9784,6 +9830,8 @@ export class Game {
       commandBar: this.createCommandBarModel(actions),
     };
     if (cue) commandUpdate.commandBar.recommendedButtonId = cue.button ?? null;
+    commandUpdate.commandBar =
+      this.commandPalette?.bar() ?? compactCommands(commandUpdate.commandBar, this.renderer.getGridCols());
     const statusSignature = JSON.stringify({ terminalForeground, hasStarbase, telemetry });
     if (statusSignature !== this.lastPublishedStatusSignature) {
       this.lastPublishedStatusSignature = statusSignature;
